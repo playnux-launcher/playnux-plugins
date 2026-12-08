@@ -1,0 +1,96 @@
+/* Steam theme: the Steam client palette over every screen. A theme overrides
+   tokens and the free screens' rules; it never changes a system screen layout. */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces: Steam's layered blue-grays. */
+  --bg: #171a21;
+  --sidebar: #1b2838;
+  --panel-strong: #1b2838;
+  --panel: #16202d;
+  --panel-soft: #2a475e;
+
+  --border-soft: #22303f;
+  --border: #2a475e;
+
+  /* Text: Steam's light blue-gray copy. */
+  --text: #c6d4df;
+  --bright: #ffffff;
+  --muted-strong: #8f98a0;
+  --muted: #6b7480;
+
+  --accent: #66c0f4;
+
+  /* States: the Steam store green and the Steam warning red. */
+  --success: #75d46b;
+  --success-text: #c8ecc2;
+  --success-soft: #1c2b1b;
+  --success-border: #35502f;
+  --warning: #d4a23a;
+  --warning-text: #e6d1a3;
+  --warning-soft: #2a2418;
+  --warning-border: #54462a;
+  --danger: #e0563f;
+  --danger-text: #f0b3a8;
+  --danger-soft: #2e1c18;
+  --danger-border: #5c3229;
+
+  /* Controls: the Steam gradient blue settles on these flat steps. */
+  --control-bg: #2a475e;
+  --control-bg-hover: #316282;
+  --control-border: #3f5871;
+  --control-border-hover: #66c0f4;
+  --field-bg: #101822;
+  --field-border: #2a475e;
+  --primary-bg: #5ba32b;
+  --primary-bg-hover: #6cb935;
+  --primary-text: #ffffff;
+
+  --overlay: rgba(8, 12, 16, .82);
+  --tint: rgba(102, 192, 244, .09);
+  --scrollbar-thumb: #3f5871;
+
+  /* System screens: color and font only. */
+  --system-surface: #1b2838;
+  --system-surface-raised: #213b50;
+  --system-surface-soft: #2a475e;
+  --system-text: var(--text);
+  --system-text-strong: var(--bright);
+  --system-muted: var(--muted-strong);
+  --system-border: var(--border);
+  --system-accent: #66c0f4;
+  --system-font: "Motiva Sans", "Noto Sans", system-ui, sans-serif;
+
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, .4);
+  --shadow: 0 10px 30px rgba(0, 0, 0, .6);
+  --shadow-lg: 0 24px 70px rgba(4, 8, 12, .75);
+  --shadow-color: rgba(0, 0, 0, .65);
+  --text-shadow: 0 4px 26px rgba(0, 0, 0, .7);
+}
+
+/* Steam's green play button and the blue selection states. */
+.play-button {
+  background: linear-gradient(180deg, #75d46b, #4c8b2b);
+  color: #10230c;
+}
+.play-button:hover { background: linear-gradient(180deg, #86e07b, #5aa234); }
+
+.top-filter-btn.is-active {
+  border-color: #66c0f4;
+  background: #2a475e;
+  color: #ffffff;
+}
+.top-filter-btn:hover { border-color: #3f5871; }
+
+.details-row.is-selected {
+  border-left-color: #66c0f4;
+  background: linear-gradient(90deg, rgba(102, 192, 244, .20), var(--panel));
+}
+
+.game-card:hover, .game-card:focus-within { outline-color: #2a475e; }
+playnux-game-card.is-selected .game-card { outline-color: #66c0f4; }
+
+.game-play { background: rgba(91, 163, 43, .92); color: #ffffff; }
+
+.search:focus-within { border-color: #66c0f4; }
+a { color: #66c0f4; }

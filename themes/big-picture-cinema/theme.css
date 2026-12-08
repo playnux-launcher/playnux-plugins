@@ -1,0 +1,30 @@
+/* Big Picture only: every selector stays under .big-picture, so the library
+   and the settings screens keep their own theme. */
+.big-picture .big-content {
+  left: 7vw;
+  bottom: 260px;
+  max-width: min(760px, 66vw);
+}
+.big-picture .big-logo {
+  width: min(480px, 48vw);
+  height: clamp(96px, 19vh, 152px);
+}
+.big-picture .big-content h1 {
+  font-size: clamp(2.4rem, calc(6vw * var(--ui-text-scale, 1)), 4.6rem);
+  letter-spacing: -.045em;
+}
+.big-picture .big-play {
+  min-width: 220px;
+  padding: .95rem 2rem;
+}
+
+.big-picture .big-carousel { gap: 16px; padding: 20px 40px 16px; }
+.big-picture .big-item { width: 132px; }
+.big-picture .big-item span { display: none; }
+.big-picture .big-item-cover { border-radius: var(--radius); }
+.big-picture .big-hint { letter-spacing: .14em; }
+
+@media (max-width: 720px) {
+  .big-picture .big-content { left: 5vw; right: 5vw; bottom: 220px; max-width: none; }
+  .big-picture .big-item { width: 104px; }
+}

@@ -1,0 +1,60 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    name: Build and publish plugin packages
+    runs-on: ubuntu-24.04
+    env:
+      # plugin.Open compares package hashes. Use the same Go toolchain as the
+      # Playnux release workflow, otherwise the .so files will not load.
+      GO_VERSION: "1.27.2"
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: go.sum
+
+      - name: Install zip
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends zip
+
+      - name: Run plugin tests
+        run: make check
+
+      - name: Build plugin.so and plugin.json
+        run: make dist
+
+      - name: Package each plugin and write SHA256SUMS
+        run: |
+          set -euo pipefail
+          cd dist
+          for dir in */; do
+            id="${dir%/}"
+            version="$(sed -n 's/.*"version":"\([^"]*\)".*/\1/p' "$id/plugin.json")"
+            if [ -z "$version" ]; then
+              echo "Could not read the version of $id." >&2
+              exit 1
+            fi
+            (cd "$id" && zip -qr "../${id}-${version}.zip" .)
+          done
+          sha256sum ./*.zip > SHA256SUMS
+
+      - name: Publish the GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.zip
+            dist/SHA256SUMS
+          fail_on_unmatched_files: true
+          generate_release_notes: true

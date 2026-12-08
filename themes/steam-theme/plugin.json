@@ -1,0 +1,10 @@
+{
+  "apiVersion": 1,
+  "id": "steam-theme",
+  "name": "Steam",
+  "version": "1.0.0",
+  "description": "The Steam client palette across the whole interface: dark blue surfaces, the green play button, and the blue accent.",
+  "kind": "theme",
+  "style": "theme.css",
+  "surface": "both"
+}

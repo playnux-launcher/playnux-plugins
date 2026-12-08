@@ -1,0 +1,10 @@
+{
+  "apiVersion": 1,
+  "id": "playnite-light",
+  "name": "Playnite Light",
+  "version": "1.0.0",
+  "description": "Black text over white and gray surfaces, with no bright accents.",
+  "kind": "theme",
+  "style": "theme.css",
+  "surface": "both"
+}
