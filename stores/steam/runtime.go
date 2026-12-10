@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/playnux/core/models"
+	"github.com/playnux/core/runner/wine"
 	"github.com/playnux/core/store"
 )
 
@@ -191,11 +192,19 @@ func runnerFromPath(path string) string {
 			name := filepath.Base(dir)
 			lower := strings.ToLower(name)
 			if strings.Contains(lower, "proton") || strings.HasPrefix(lower, "wine-") {
+				if proton := filepath.Join(dir, "proton"); strings.Contains(lower, "proton") {
+					if info, err := os.Stat(proton); err == nil && info.Mode().IsRegular() {
+						return wine.RunnerName(proton)
+					}
+				}
 				return name
 			}
 		}
 		return "Wine"
 	case "proton":
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			return wine.RunnerName(path)
+		}
 		name := filepath.Base(filepath.Dir(path))
 		if strings.Contains(strings.ToLower(name), "proton") {
 			return name
@@ -205,6 +214,11 @@ func runnerFromPath(path string) string {
 	lower := strings.ToLower(leaf)
 	if strings.HasPrefix(lower, "proton ") || strings.HasPrefix(lower, "proton-") ||
 		strings.HasPrefix(lower, "ge-proton") || strings.HasPrefix(lower, "wine-") {
+		if proton := filepath.Join(path, "proton"); strings.Contains(lower, "proton") {
+			if info, err := os.Stat(proton); err == nil && info.Mode().IsRegular() {
+				return wine.RunnerName(proton)
+			}
+		}
 		return leaf
 	}
 	return ""

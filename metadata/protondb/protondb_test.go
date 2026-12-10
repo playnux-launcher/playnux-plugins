@@ -2,12 +2,16 @@ package protondb
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestFetchDerivesRecommendationFromRecentPositiveReports(t *testing.T) {
+	now := time.Now().Unix()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/summary/123.json" {
 			_, _ = w.Write([]byte(`{}`))
@@ -17,12 +21,14 @@ func TestFetchDerivesRecommendationFromRecentPositiveReports(t *testing.T) {
 			t.Fatalf("unexpected path: %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`[
-			{"rating":"borked","protonVersion":"Proton 8.0","timestamp":500},
-			{"rating":"gold","protonVersion":"Proton 9.0-3","timestamp":"400"},
-			{"rating":"platinum","protonVersion":"GE-Proton 9-24","timestamp":300},
-			{"rating":"platinum","protonVersion":"GE-Proton 9-24","timestamp":200}
-		]`))
+		reports := []string{
+			fmt.Sprintf(`{"rating":"borked","protonVersion":"Proton 8.0","timestamp":%d}`, now),
+			fmt.Sprintf(`{"rating":"gold","protonVersion":"Proton 9.0-3","timestamp":"%d"}`, now-1),
+		}
+		for i := 2; i < 10; i++ {
+			reports = append(reports, fmt.Sprintf(`{"rating":"platinum","protonVersion":"GE-Proton 9-24","timestamp":%d}`, now-int64(i)))
+		}
+		_, _ = w.Write([]byte("[" + strings.Join(reports, ",") + "]"))
 	}))
 	defer server.Close()
 
@@ -36,13 +42,13 @@ func TestFetchDerivesRecommendationFromRecentPositiveReports(t *testing.T) {
 	if !intel.Available || intel.Tier != "platinum" {
 		t.Fatalf("intelligence = %+v", intel)
 	}
-	if intel.Recommended != "GE-Proton 9-24" || intel.RecommendedTier != "platinum" || intel.PositiveReports != 2 {
+	if intel.Recommended != "GE-Proton 9-24" || intel.RecommendedTier != "platinum" || intel.PositiveReports != 8 {
 		t.Fatalf("recommendation = %q (%s)", intel.Recommended, intel.RecommendedTier)
 	}
-	if intel.TotalReports != 4 || len(intel.Recent) != 4 {
+	if intel.TotalReports != 10 || len(intel.Recent) != 10 {
 		t.Fatalf("reports = %d recent=%d", intel.TotalReports, len(intel.Recent))
 	}
-	if intel.Recent[0].Rating != "borked" || intel.Recent[0].Timestamp != 500 {
+	if intel.Recent[0].Rating != "borked" || intel.Recent[0].Timestamp != now {
 		t.Fatalf("recent = %+v", intel.Recent)
 	}
 	if intel.URL != "https://www.protondb.com/app/123" {
@@ -73,7 +79,7 @@ func TestFetchUsesFallbackReportsWhenLegacyDatasetIsEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if intel.Tier != "native" || !intel.NativeAvailable || intel.Recommended != "GE-Proton 9-24" {
+	if intel.Tier != "native" || !intel.NativeAvailable || intel.Recommended != "" || len(intel.Recent) != 1 {
 		t.Fatalf("intelligence = %+v", intel)
 	}
 }
@@ -105,5 +111,23 @@ func TestFetchFallsBackToSummaryWhenReportsAreUnavailable(t *testing.T) {
 	}
 	if intel.Recommended != "" || intel.Basis == "" {
 		t.Fatalf("expected no recommendation with explicit fallback basis: %+v", intel)
+	}
+}
+
+func TestRecommendationRejectsSparseAndConflictingReports(t *testing.T) {
+	now := time.Now().Unix()
+	for _, counts := range [][2]int{{2, 0}, {8, 3}} {
+		reports := make([]Report, 0, counts[0]+counts[1])
+		for i := 0; i < counts[0]; i++ {
+			reports = append(reports, Report{Rating: "gold", ProtonVersion: "GE-Proton11-11", Timestamp: now})
+		}
+		for i := 0; i < counts[1]; i++ {
+			reports = append(reports, Report{Rating: "borked", ProtonVersion: "GE-Proton11-11", Timestamp: now})
+		}
+		var intel Intelligence
+		derive(&intel, reports)
+		if intel.Recommended != "" || len(intel.Recent) == 0 {
+			t.Fatalf("expected reports without a recommendation for %v, got %+v", counts, intel)
+		}
 	}
 }

@@ -254,10 +254,11 @@ func derive(intel *Intelligence, reports []Report) {
 	intel.Tier = winningTier(filtered)
 	intel.Confidence = confidenceFor(len(filtered))
 	intel.NativeAvailable = intel.Tier == "native"
-	const sampleLimit = 10
+	const sampleLimit = 100
 	sample := filtered[:min(sampleLimit, len(filtered))]
 	intel.SampleSize = len(sample)
-	intel.Recent = make([]RecentReport, 0, len(sample))
+	intel.Recent = make([]RecentReport, 0, min(len(sample), 10))
+	cutoff := time.Now().AddDate(-1, 0, 0).Unix()
 	type versionScore struct {
 		version  string
 		tier     string
@@ -267,14 +268,17 @@ func derive(intel *Intelligence, reports []Report) {
 	tallies := make(map[string]*versionScore)
 	var ranked []*versionScore
 	for _, report := range sample {
-		intel.Recent = append(intel.Recent, RecentReport{
-			Rating: report.Rating, ProtonVersion: report.ProtonVersion, Timestamp: report.Timestamp,
-		})
+		version := displayVersion(report.ProtonVersion)
+		if len(intel.Recent) < 10 {
+			intel.Recent = append(intel.Recent, RecentReport{
+				Rating: report.Rating, ProtonVersion: version, Timestamp: report.Timestamp,
+			})
+		}
 		if report.Rating == "native" {
 			intel.NativeAvailable = true
+			continue
 		}
-		version := displayVersion(report.ProtonVersion)
-		if version == "" {
+		if report.Timestamp < cutoff || !exactProtonBuild.MatchString(version) {
 			continue
 		}
 		key := strings.NewReplacer(" ", "", "-x86_64", "", "-arm64", "").Replace(strings.ToLower(version))
@@ -290,15 +294,16 @@ func derive(intel *Intelligence, reports []Report) {
 			if entry.tier == "" {
 				entry.tier = report.Rating
 			}
-		case "bronze", "borked":
+		case "silver", "bronze", "borked":
 			entry.negative++
 		}
 	}
 	var best *versionScore
 	for _, candidate := range ranked {
 		score := candidate.positive - candidate.negative
-		if score > 0 && (best == nil || score > best.positive-best.negative ||
-			(score == best.positive-best.negative && candidate.positive > best.positive)) {
+		if candidate.positive >= 8 && candidate.positive >= 4*candidate.negative &&
+			(best == nil || score > best.positive-best.negative ||
+				(score == best.positive-best.negative && candidate.positive > best.positive)) {
 			best = candidate
 		}
 	}
@@ -306,7 +311,7 @@ func derive(intel *Intelligence, reports []Report) {
 		intel.Recommended = best.version
 		intel.RecommendedTier = best.tier
 		intel.PositiveReports = best.positive
-		intel.Basis = fmt.Sprintf("%d Gold or Platinum report(s) among the %d most recent.", best.positive, len(sample))
+		intel.Basis = fmt.Sprintf("%d Gold or Platinum reports for this build in the past year.", best.positive)
 	}
 
 }
@@ -371,24 +376,28 @@ func normalizedTier(value string) string {
 	return ""
 }
 
-var reportedProtonVersion = regexp.MustCompile(`(?i)^(?:ge[- ]proton[- ]*|proton[- ]*)?\d+(?:[.-]\d+)+(?:[a-z0-9.-]*)$`)
+var (
+	reportedValveBuild   = regexp.MustCompile(`(?i)^(?:proton[ -]*)?(\d+\.\d+(?:-\d+[a-z]?)?)$`)
+	reportedGEBuild      = regexp.MustCompile(`(?i)^ge[- ]proton[ -]*(\d+-\d+[a-z]?)$`)
+	reportedArchitecture = regexp.MustCompile(`(?i)-(x86_64(?:_v[0-9]+)?|arm64|aarch64)$`)
+	exactProtonBuild     = regexp.MustCompile(`^(Proton \d+\.\d+-\d+[a-z]?|GE-Proton \d+-\d+[a-z]?)$`)
+)
 
 func displayVersion(value string) string {
-	value = strings.TrimSpace(value)
-	lower := strings.ToLower(value)
-	switch lower {
+	value = reportedArchitecture.ReplaceAllString(strings.TrimSpace(value), "")
+	switch strings.ToLower(value) {
 	case "experimental", "proton experimental", "proton - experimental", "proton-experimental":
 		return "Proton Experimental"
 	case "hotfix", "proton hotfix", "proton - hotfix", "proton-hotfix":
 		return "Proton Hotfix"
 	}
-	if !reportedProtonVersion.MatchString(value) {
-		return ""
+	if match := reportedValveBuild.FindStringSubmatch(value); match != nil {
+		return "Proton " + strings.ToLower(match[1])
 	}
-	if value[0] >= '0' && value[0] <= '9' {
-		return "Proton " + value
+	if match := reportedGEBuild.FindStringSubmatch(value); match != nil {
+		return "GE-Proton " + strings.ToLower(match[1])
 	}
-	return value
+	return ""
 }
 
 // UnmarshalJSON accepts timestamps encoded as numbers or strings.
@@ -412,10 +421,13 @@ func parseTimestamp(raw json.RawMessage) int64 {
 	if value == "" || value == "null" {
 		return 0
 	}
-	if parsed, err := strconv.ParseInt(value, 10, 64); err == nil {
-		return parsed
+	if parsed, err := time.Parse(time.RFC3339, value); err == nil {
+		return parsed.Unix()
 	}
 	if parsed, err := strconv.ParseFloat(value, 64); err == nil {
+		if parsed >= 1e12 {
+			parsed /= 1000
+		}
 		return int64(parsed)
 	}
 	return 0

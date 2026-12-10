@@ -3,6 +3,7 @@ package anticheat
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/playnux/core/pluginapi"
 )
@@ -36,7 +37,7 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 		APIVersion:  pluginapi.SupportedAPIVersion,
 		ID:          pluginID,
 		Name:        "Anti-Cheat",
-		Version:     "1.0.0",
+		Version:     "1.0.1",
 		Description: "Anti-cheat status on Linux for PC games.",
 		Kind:        pluginapi.KindCompatibility,
 		Capabilities: []pluginapi.Capability{
@@ -66,8 +67,12 @@ func (p *Plugin) Configured() bool {
 	return true
 }
 
-// Lookup only applies to PC stores. Network failures become an Info with
-// Error filled in, without preventing the game screen from opening.
+// CompatibilityCacheTTL lets Playnux reuse reports for two weeks and keep the
+// last successful result available offline.
+func (p *Plugin) CompatibilityCacheTTL() time.Duration { return 14 * 24 * time.Hour }
+
+// Lookup returns an error when the source could not be reached, so Playnux
+// can retain its last successful result.
 func (p *Plugin) Lookup(ctx context.Context, game pluginapi.GameRef) (map[string]any, error) {
 	if !supportedStores[strings.ToLower(strings.TrimSpace(game.PluginID))] {
 		return nil, nil
@@ -78,7 +83,7 @@ func (p *Plugin) Lookup(ctx context.Context, game pluginapi.GameRef) (map[string
 	}
 	info, err := client.Lookup(ctx, game.Name, game.PluginID, game.GameID)
 	if err != nil {
-		info = Info{Error: err.Error()}
+		return nil, err
 	}
 	return map[string]any{"anticheat": info}, nil
 }

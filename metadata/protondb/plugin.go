@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/playnux/core/pluginapi"
 )
@@ -28,7 +29,7 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 		APIVersion:  pluginapi.SupportedAPIVersion,
 		ID:          pluginID,
 		Name:        "ProtonDB",
-		Version:     "1.0.0",
+		Version:     "1.0.1",
 		Description: "Community reports and the best Proton version for Steam games.",
 		Kind:        pluginapi.KindCompatibility,
 		Capabilities: []pluginapi.Capability{
@@ -58,8 +59,12 @@ func (p *Plugin) Configured() bool {
 	return true
 }
 
-// Lookup only applies to Steam games with a numeric AppID. Network failures
-// become a report with Error filled in: the game screen still opens.
+// CompatibilityCacheTTL lets Playnux reuse reports for two weeks and keep the
+// last successful result available offline.
+func (p *Plugin) CompatibilityCacheTTL() time.Duration { return 14 * 24 * time.Hour }
+
+// Lookup returns an error when the source could not be reached, so Playnux
+// can retain its last successful result.
 func (p *Plugin) Lookup(ctx context.Context, game pluginapi.GameRef) (map[string]any, error) {
 	if !strings.EqualFold(strings.TrimSpace(game.PluginID), "steam") {
 		return nil, nil
@@ -74,11 +79,7 @@ func (p *Plugin) Lookup(ctx context.Context, game pluginapi.GameRef) (map[string
 	}
 	intel, err := client.Fetch(ctx, appID)
 	if err != nil {
-		intel = Intelligence{
-			AppID: appID,
-			URL:   "https://www.protondb.com/app/" + appID,
-			Error: err.Error(),
-		}
+		return nil, err
 	}
 	for _, platform := range game.Platforms {
 		if strings.EqualFold(strings.TrimSpace(platform), "linux") {

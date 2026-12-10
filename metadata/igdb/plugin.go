@@ -55,7 +55,7 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 
 func (p *Plugin) Fields() []string {
 	return []string{
-		"description", "release_date", "genres", "developers", "publishers",
+		"name", "description", "release_date", "genres", "developers", "publishers",
 		"critic_score", "community_score", "tags", "features", "platforms", "trailer",
 	}
 }

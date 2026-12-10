@@ -10,6 +10,8 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,6 +24,29 @@ const (
 	defaultAuthURL = "https://id.twitch.tv/oauth2/token"
 	defaultAPIURL  = "https://api.igdb.com/v4/games"
 	gameFields     = "name,summary,storyline,rating,game_modes.name,platforms.name,themes.name,keywords.name,first_release_date,genres.name,involved_companies.company.name,involved_companies.developer,involved_companies.publisher,aggregated_rating,videos.video_id"
+)
+
+var romBracketTags = regexp.MustCompile(`\s*[\[{][^\]}]*[\]}]`)
+var romRegionTags = regexp.MustCompile(`(?i)\s*\((?:(?:USA|Europe|EU|Japan|JP|World|Canada|Australia|Brazil|Korea|Asia|U|W|En|Ja|Fr|De|Es|It|Pt)(?:\s*,\s*(?:USA|Europe|EU|Japan|JP|World|Canada|Australia|Brazil|Korea|Asia|U|W|En|Ja|Fr|De|Es|It|Pt))*|(?:Rev(?:ision)?|Disc|Disk|Side|Proto(?:type)?|Beta|Sample|Demo|Unl|v(?:ersion)?\s*\d)[^)]*)\)`)
+
+var romExtensions = map[string]bool{
+	".zip": true, ".7z": true, ".rar": true, ".nes": true, ".sfc": true, ".smc": true,
+	".gb": true, ".gbc": true, ".gba": true, ".nds": true, ".n64": true, ".z64": true,
+	".v64": true, ".iso": true, ".cso": true, ".chd": true, ".cue": true, ".bin": true,
+	".wbfs": true, ".wud": true, ".wux": true, ".nsp": true, ".xci": true, ".3ds": true,
+	".cia": true, ".md": true, ".gen": true, ".gdi": true, ".cdi": true, ".32x": true,
+	".sms": true, ".gg": true, ".pce": true, ".pbp": true, ".pkg": true, ".wad": true,
+	".rvz": true, ".gcm": true, ".dol": true, ".elf": true, ".dsk": true, ".adf": true,
+	".tap": true, ".tzx": true, ".a26": true, ".a52": true, ".a78": true, ".lnx": true,
+	".jag": true, ".rom": true, ".smd": true,
+}
+
+var titleDiacritics = strings.NewReplacer(
+	"á", "a", "à", "a", "â", "a", "ã", "a", "ä", "a", "å", "a",
+	"é", "e", "è", "e", "ê", "e", "ë", "e", "í", "i", "ì", "i", "î", "i", "ï", "i",
+	"ó", "o", "ò", "o", "ô", "o", "õ", "o", "ö", "o", "ø", "o",
+	"ú", "u", "ù", "u", "û", "u", "ü", "u", "ý", "y", "ÿ", "y",
+	"ç", "c", "ñ", "n", "æ", "ae", "œ", "oe", "ß", "ss",
 )
 
 // Client caches the Twitch application token.
@@ -91,11 +116,15 @@ func (c *Client) Lookup(ctx context.Context, name string) (*pluginapi.Metadata, 
 	if c.clientID == "" || c.clientSecret == "" {
 		return nil, fmt.Errorf("IGDB: credentials are not configured")
 	}
+	queryName := normalizeROMName(name)
+	if queryName == "" {
+		queryName = name
+	}
 	if err := c.ensureToken(ctx); err != nil {
 		return nil, err
 	}
 
-	query := fmt.Sprintf(`search %s; fields %s; limit 5;`, quote(name), gameFields)
+	query := fmt.Sprintf(`search %s; fields %s; limit 5;`, quote(queryName), gameFields)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.apiURL, strings.NewReader(query))
 	if err != nil {
 		return nil, err
@@ -128,7 +157,26 @@ func (c *Client) Lookup(ctx context.Context, name string) (*pluginapi.Metadata, 
 	if len(games) == 0 {
 		return nil, pluginapi.ErrMetadataNotFound
 	}
-	return fromGame(bestGame(games, name)), nil
+	matched := bestGame(games, queryName)
+	metadata := fromGame(matched)
+	if normalizeTitle(matched.Name) != normalizeTitle(queryName) {
+		metadata.Name = ""
+	}
+	return metadata, nil
+}
+
+// normalizeROMName removes common filename noise before searching. The clean
+// canonical title is then used to replace a long ROM filename only on an exact
+// normalized match from IGDB.
+func normalizeROMName(value string) string {
+	value = filepath.Base(strings.TrimSpace(value))
+	if extension := strings.ToLower(filepath.Ext(value)); romExtensions[extension] {
+		value = strings.TrimSuffix(value, filepath.Ext(value))
+	}
+	value = romBracketTags.ReplaceAllString(value, " ")
+	value = romRegionTags.ReplaceAllString(value, " ")
+	value = strings.NewReplacer("_", " ", ".", " ").Replace(value)
+	return strings.Join(strings.Fields(value), " ")
 }
 
 // bestGame prevents a port for another console or a merely similar result
@@ -154,8 +202,9 @@ func bestGame(games []igdbGame, name string) igdbGame {
 }
 
 func normalizeTitle(value string) string {
+	value = titleDiacritics.Replace(strings.ToLower(value))
 	var b strings.Builder
-	for _, r := range strings.ToLower(value) {
+	for _, r := range value {
 		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
 			b.WriteRune(r)
 		}
@@ -244,6 +293,7 @@ func (c *Client) ensureToken(ctx context.Context) error {
 
 func fromGame(game igdbGame) *pluginapi.Metadata {
 	info := &pluginapi.Metadata{
+		Name:        strings.TrimSpace(game.Name),
 		Description: strings.TrimSpace(game.Summary),
 	}
 	if info.Description == "" {
