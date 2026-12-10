@@ -41,7 +41,7 @@ jobs:
           cd dist
           for dir in */; do
             id="${dir%/}"
-            version="$(sed -n 's/.*"version":"\([^"]*\)".*/\1/p' "$id/plugin.json")"
+            version="$(jq -r .version "$id/plugin.json")"
             if [ -z "$version" ]; then
               echo "Could not read the version of $id." >&2
               exit 1

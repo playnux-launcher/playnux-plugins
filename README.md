@@ -1,7 +1,7 @@
 # Playnux Plugins
 
 External Playnux packages. A plugin becomes a `plugin.so` loaded at runtime; a
-theme is a package with `plugin.json` and one stylesheet, and ships no code.
+theme is a package with `plugin.json` and frontend assets.
 Nothing here is compiled into the application, except for the shared Go code
 under `shared/`, which plugins import.
 
@@ -25,20 +25,80 @@ Everything else lives in this repository:
 | `cmd/<id>/` | The `main` package of a plugin: it exports `NewPlugin` and prints the manifest with `--manifest`. |
 | `stores/`, `metadata/` | The domain code of each plugin, one package per plugin. |
 | `shared/heroic/` | Go code two or more plugins share: Heroic and Legendary libraries, Proton folders, launch URIs. |
-| `themes/<id>/` | A theme package: `plugin.json` plus `theme.css`. No Go code. |
+| `themes/<id>/` | A theme package with a frontend entry or palette stylesheet. |
+| `examples/` | Teaching plugins that are not part of `dist/`; `plugin-connection` shows the full Core link. |
+| `docs/` | Guides; start with [`PLUGIN-CONNECTION.md`](docs/PLUGIN-CONNECTION.md). |
+
+## How a plugin talks to the Core
+
+A plugin never imports the database, the window, or Wails. It implements an
+interface, returns data or a command, and the Core persists, renders, or executes
+it. [`examples/plugin-connection`](examples/plugin-connection/) is a runnable
+plugin that shows the whole path: manifest, settings, a filesystem request, and
+compatibility fields rendered on a game. The complete guide, including store and
+metadata skeletons, is [`docs/PLUGIN-CONNECTION.md`](docs/PLUGIN-CONNECTION.md).
+
+## Entry points and `cmd/`
+
+The repository has one Go module and many plugins, so each plugin has a small
+`main` package under `cmd/<id>/`. That package is only glue: it exports
+`NewPlugin` and imports the implementation from its domain folder. The Steam
+path is a representative example:
+
+```text
+cmd/steam/main.go        package main, NewPlugin() -> steam.NewProvider()
+       |
+       +-- imports --> stores/steam/   package steam: StoreProvider, commands, login
+       |
+       +-- go build --> dist/steam/plugin.so
+       |
+       +-- go run --manifest --> dist/steam/plugin.json
+```
+
+The entry point is intentionally tiny:
+
+```go
+// cmd/steam/main.go
+func NewPlugin() pluginapi.Plugin { return steam.NewProvider() }
+```
+
+The Makefile runs the manifest printer and then the plugin build for every id:
+
+```bash
+cd ../Playnux-Plugins
+go run ./cmd/steam --manifest > dist/steam/plugin.json
+go build -tags "gtk3,production" -buildmode=plugin -o dist/steam/plugin.so ./cmd/steam
+```
+
+The result is the package layout Playnux loads at
+the root of `dist/steam/`: `plugin.json` and `plugin.so`. `stores/steam` is a
+normal package and is not loaded by itself; it becomes part of the `.so` through
+the `cmd/steam` import. The same pattern maps `cmd/igdb` to `metadata/igdb` and
+`cmd/protondb` to `compatibility/protondb`.
+
+The small SDK examples instead put `main.go` at the folder root. Each SDK
+example is an independent module with exactly one plugin, so the folder root is
+the `main` package and `go build -buildmode=plugin .` is enough. Here, a root
+`main.go` cannot represent nine plugins, and the `cmd/<id>` split keeps each
+entry point, reusable domain package, and output package easy to find. In both
+layouts Playnux sees only `plugin.json` and `plugin.so`; it does not care how the
+author arranged the source.
 
 ## Build
 
 ```bash
 make check   # tests
-make dist    # dist/<id>/plugin.so + plugin.json for plugins, theme.css for themes
+make dist    # dist/<id>/plugin.so + plugin.json for plugins, frontend assets for themes
 ```
 
 Each plugin is a `main` package in `cmd/<id>` that exports `NewPlugin`. The `.so`
 is opened by Playnux with `plugin.Open`; therefore it must be compiled with the
-**same Go version** used for the Playnux binary and against the same version of
-`github.com/playnux/core`. `make dist` also prints the Go manifest to
-`plugin.json` so the catalog package carries the same data as the code.
+**same Go version and build tags** used for the Playnux binary and against the
+same version of `github.com/playnux/core`. The official Linux app uses
+`-tags gtk3,production`, so `GO_TAGS` in the Makefile defaults to it; a plugin
+built without those tags is rejected even when the source code is identical.
+`make dist` also prints the Go manifest to `plugin.json` so the catalog package
+carries the same data as the code.
 
 ## Install manually
 
@@ -100,13 +160,16 @@ the packages that match its slot.
 | `big-picture` | Only the Big Picture screen. |
 | `both` | The normal screens and Big Picture. |
 
-A Big Picture theme must keep every selector under `.big-picture`; the stylesheet
-loads globally, so an unscoped rule would restyle the library too. A theme you
-install for Big Picture is never applied to the library, and the library theme
-never replaces it. The styles are separate files, one per view of the library
-(`sidebar.css`, `details.css`, `game-info.css`, `compatibility.css`, `grid.css`,
-`cards.css`, `drawer.css`) plus `big-picture.css`, so a theme can change one
-view's size and position without touching the others.
+Playnux scopes CSS presets to the selected surfaces. A theme can also supply
+an HTML entry and own the List, Grid, and Big Picture layouts and navigation.
+See the [SDK theme API](../Playnux-SDK/docs/THEMES.md) for the bridge and the
+fixed Settings boundary.
+
+The distributed themes are Playnite Light and Steam. Big Picture Cinema is no
+longer packaged here because the built-in Big Picture now carries its
+larger-cover tuning. An existing installation under
+`~/.local/share/playnux/themes/big-picture-cinema/` keeps working until the user
+removes it; if it is absent, Big Picture follows the normal fallback.
 
 Install manually into `~/.local/share/playnux/themes/<id>/` with `plugin.json` and
 the stylesheet, next to the `plugins/` folder. Ids are shared with plugins, so a
@@ -120,7 +183,5 @@ with a bug can crash the application; that is why the catalog requires an exact 
 SemVer version, and SHA-256. The Core still owns the database, the vault, and the
 credentials; the plugin receives only the access token when it needs one.
 
-A theme is not code, but its stylesheet still loads inside the app: it can hide
-or move elements, so treat a theme package as reviewed content, not as a neutral
-image. The Core refuses a theme package that ships a `.so` and serves only the
-stylesheet declared in `plugin.json`.
+Full frontends run in an isolated frame with the documented theme API.
+The Core rejects native binaries in theme packages.

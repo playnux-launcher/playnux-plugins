@@ -1,6 +1,6 @@
 module github.com/playnux/plugins
 
-go 1.21
+go 1.26.0
 
 require github.com/playnux/core v0.0.0
 
