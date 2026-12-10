@@ -1,0 +1,112 @@
+<section class="bp" id="bp" aria-label="Big Picture do tema">
+<div class="bpbg" id="bpbg">
+</div>
+<div class="bpbg bpbg-next" id="bpbgNext">
+</div>
+<header class="bp-top">
+<nav class="bp-tabs">
+<span class="bp-shoulder-slot" id="homeShoulderHint"></span>
+<button type="button" class="bp-tab active" id="homeTab"><span id="homeTabLabel">Recentes</span></button>
+<button type="button" class="bp-tab" id="libraryTab"><span id="libraryTabLabel">Biblioteca</span></button>
+<button type="button" class="bp-tab" id="installedTab"><span id="installedTabLabel">Instalados</span></button>
+<button type="button" class="bp-tab" id="favoritesTab"><span id="favoritesTabLabel">Favoritos</span></button>
+<span class="bp-shoulder-slot" id="libraryShoulderHint"></span>
+</nav>
+<div class="bp-actions">
+<button type="button" class="bp-top-action bp-search-open" id="bpSearchBtn" aria-label="Buscar na biblioteca" title="Buscar na biblioteca">
+<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+</button>
+<button type="button" class="bp-top-action" id="bpNotifications" aria-label="Notificações" title="Notificações">
+<svg viewBox="0 0 24 24" aria-hidden="true">
+<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9Z"/>
+</svg>
+</button>
+<button type="button" class="bp-top-action" id="bpSettingsBtn" aria-label="Configurações do tema" title="Configurações do tema">
+<svg viewBox="0 0 24 24" aria-hidden="true">
+<path d="M19.14 12.94a7.43 7.43 0 0 0 .05-.94 7.43 7.43 0 0 0-.05-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.28 7.28 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54a7.28 7.28 0 0 0-1.62.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.43 7.43 0 0 0-.05.94 7.43 7.43 0 0 0 .05.94L2.83 14.52a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .6.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54a.48.48 0 0 0 .48.41h3.84a.48.48 0 0 0 .48-.41l.36-2.54c.58-.24 1.12-.56 1.62-.94l2.39.96a.5.5 0 0 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64ZM12 15.5A3.5 3.5 0 1 1 15.5 12 3.5 3.5 0 0 1 12 15.5Z"/>
+</svg>
+</button>
+<span class="bp-clock" id="clock">
+</span>
+<button type="button" class="bp-avatar" id="bpAvatar" aria-label="Escolher foto de perfil" title="Escolher foto de perfil">
+<svg viewBox="0 0 24 24" aria-hidden="true">
+<circle cx="12" cy="8" r="3.2"/>
+<path d="M5.5 20c.5-3.8 2.7-5.8 6.5-5.8s6 2 6.5 5.8"/>
+</svg>
+</button>
+<input id="bpAvatarFile" class="bp-avatar-file" type="file" accept="image/*" tabindex="-1" aria-hidden="true">
+</div>
+</header>
+  <div class="bp-home" id="bpHome">
+<div class="recent-row" id="recentRow">
+</div>
+<section class="bp-info">
+<div>
+<h1 class="bp-game-title" id="bpTitle">
+</h1>
+<p class="bp-game-sub" id="bpSub">
+</p>
+<div class="bp-actions-row">
+<button type="button" class="bp-play" id="bpPlay">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+<polygon points="6 3 20 12 6 21 6 3"/>
+</svg> <span id="bpPlayLabel">JOGAR</span>
+</button>
+</div>
+</div>
+</section>
+</div>
+  <section class="bp-grid">
+<nav class="bp-grid-top" hidden>
+<span class="bp-shoulder-slot" id="filterLeftShoulderHint"></span>
+<button type="button" class="active" data-bp-filter="all" id="bpAll">TODOS OS JOGOS <small id="bpAllCount">
+</small>
+</button>
+<button type="button" data-bp-filter="installed" id="bpInstalled">INSTALADOS <small id="bpInstalledCount">
+</small>
+</button>
+<button type="button" data-bp-filter="favorites" id="bpFavorites">FAVORITOS <small id="bpFavoritesCount">
+</small>
+</button>
+<button type="button" data-bp-filter="other" id="bpOther">NÃO STEAM <small id="bpOtherCount">
+</small>
+</button>
+<span class="bp-shoulder-slot" id="filterRightShoulderHint"></span>
+</nav>
+<h2 id="bpGridTitle" hidden>TODOS OS JOGOS</h2>
+<div class="bp-grid-cards" id="bpGridCards">
+</div>
+</section>
+<div class="bp-search-overlay" id="bpSearchOverlay" hidden>
+<section class="bp-search-panel" role="dialog" aria-modal="true" aria-label="Buscar jogos">
+<div class="bp-search-entry">
+<input class="bp-search" id="bpSearch" type="search" placeholder="Buscar jogos" autocomplete="off" spellcheck="false">
+<span class="bp-search-caret" id="bpSearchCaret" aria-hidden="true"></span>
+<button type="button" class="bp-search-keyboard-toggle" id="bpKeyboardToggle" aria-label="Abrir teclado" title="Abrir teclado" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM6 9h1m3 0h1m3 0h1m3 0h1M6 12h1m3 0h1m3 0h1m3 0h1M8 15h8"/></svg></button>
+</div>
+<div class="bp-keyboard" id="bpKeyboard" aria-label="Teclado na tela"></div>
+</section>
+</div>
+  <div class="bp-hint" id="bpHint">
+</div>
+<div class="bp-settings" id="bpSettings">
+<div class="settings-panel">
+<div class="settings-list">
+<div class="settings-group">
+<button type="button" class="settings-row" id="controllerMenuBtn" aria-expanded="false" aria-controls="controllerChoices">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 8h11l3 4v5h-4l-2-2h-5l-2 2h-4v-5l3-4Z"/><path d="M8 11v4m-2-2h4m6-1h.01M18 14h.01"/></svg><span>Controles</span><small id="controllerCurrent">Xbox</small><span class="settings-chevron" aria-hidden="true">⌄</span>
+</button>
+<div class="controller-options" id="controllerChoices" hidden>
+<button type="button" class="settings-row" data-controller="xbox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 8h11l3 4v5h-4l-2-2h-5l-2 2h-4v-5l3-4Z"/><path d="M8 11v4m-2-2h4m6-1h.01M18 14h.01"/></svg><span>Xbox</span><small>A · B · X · Y</small></button>
+<button type="button" class="settings-row" data-controller="playstation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 8h11l3 4v5h-4l-2-2h-5l-2 2h-4v-5l3-4Z"/><path d="M8 11v4m-2-2h4m6-1h.01M18 14h.01"/></svg><span>PlayStation</span><small>× · ○ · □ · △</small></button>
+</div>
+</div>
+<label class="trailer-option settings-row">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z"/><path d="m10 9 5 3-5 3V9Z"/></svg><input id="trailerToggle" type="checkbox" role="switch"> <span id="trailerLabel">Reproduzir trailer ao abrir os detalhes</span><span class="switch-track" aria-hidden="true"><span></span></span>
+</label>
+<button type="button" class="settings-row" id="systemSettings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="4"/></svg><span>Configurações do Playnux</span></button>
+<button type="button" class="settings-row" id="bpClose"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9m-5.2-6a8 8 0 1 0 10.4 0"/></svg><span>Sair do Big Picture</span></button>
+</div>
+</div>
+</div>
+</section>

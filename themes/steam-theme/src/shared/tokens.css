@@ -1,0 +1,124 @@
+/* Steam-like design tokens.
+ *
+ * Every color, radius, spacing step, and motion value lives here. Screens read
+ * the token; they never repeat a literal color. A token that no screen uses is
+ * removed instead of kept "for later".
+ */
+:root {
+  color-scheme: dark;
+  --steam-font-family: Arial, sans-serif;
+  font-family: var(--steam-font-family);
+
+  /* Surfaces and text. */
+  --steam-color-canvas: #151c24;
+  --steam-color-shell: #171a21;
+  --steam-color-rail: #21242b;
+  --steam-color-rail-control: #2b2f38;
+  --steam-color-rail-control-hover: #353a45;
+  --steam-color-surface: #1b2838;
+  --steam-color-surface-deep: #17202b;
+  --steam-color-surface-raised: #263543;
+  --steam-color-surface-hover: #2a475e;
+  --steam-color-surface-selected: #3b4f64;
+  --steam-color-surface-selected-end: rgba(59, 79, 100, .72);
+  --steam-color-surface-active: #385b76;
+  --steam-color-text: #c7d5e0;
+  --steam-color-text-strong: #dbe4ec;
+  --steam-color-text-secondary: #aebbc6;
+  --steam-color-text-muted: #8f98a0;
+  --steam-color-text-bright: #dfe8ef;
+  --steam-color-white: #fff;
+  --steam-color-black: #000;
+  --steam-color-tile-footer: #39434d;
+  --steam-color-tile-footer-text: #e1e6eb;
+  --steam-color-card-empty: #101a23;
+  --steam-color-status: rgba(12, 19, 26, .94);
+  --steam-color-summary: rgba(20, 30, 42, .56);
+  --steam-color-box: rgba(16, 24, 34, .48);
+  --steam-color-bar-track: #14202b;
+
+  /* Actions and state. */
+  --steam-color-accent: #66c0f4;
+  --steam-color-accent-strong: #20a5f8;
+  --steam-color-accent-deep: #0874ce;
+  --steam-color-play: #48bd2e;
+  --steam-color-play-deep: #19b14e;
+  --steam-color-play-arrow: #19b14e;
+  --steam-color-play-arrow-deep: #159943;
+  --steam-color-play-divider: rgba(0, 0, 0, .24);
+  --steam-color-square-bg: rgba(255, 255, 255, .11);
+  --steam-color-square-bg-hover: rgba(255, 255, 255, .19);
+  --steam-color-success: #70c84b;
+  --steam-color-danger: #fca5a5;
+
+  /* Compatibility badges. */
+  --steam-color-tier-platinum-bg: rgba(180, 216, 247, .16);
+  --steam-color-tier-platinum: #c6e2ff;
+  --steam-color-tier-gold-bg: rgba(232, 197, 71, .16);
+  --steam-color-tier-gold: #f0d05b;
+  --steam-color-tier-silver-bg: rgba(196, 205, 213, .15);
+  --steam-color-tier-silver: #d4dce3;
+  --steam-color-tier-bronze-bg: rgba(205, 127, 50, .18);
+  --steam-color-tier-bronze: #e09c5a;
+  --steam-color-tier-borked-bg: rgba(224, 86, 63, .18);
+  --steam-color-tier-borked: #f28472;
+  --steam-color-tier-native-bg: rgba(112, 200, 75, .16);
+  --steam-color-tier-native: #8ce068;
+  --steam-color-badge-warning-bg: rgba(232, 197, 71, .16);
+  --steam-color-badge-warning: #f0d05b;
+
+  /* Borders, dividers, and the art-backed action strip. */
+  --steam-color-border-soft: rgba(255, 255, 255, .06);
+  --steam-color-border: rgba(255, 255, 255, .1);
+  --steam-color-border-strong: rgba(255, 255, 255, .18);
+  --steam-color-divider: rgba(255, 255, 255, .07);
+  --steam-color-highlight: rgba(245, 249, 252, .98);
+  --steam-color-action-band: rgba(24, 34, 46, .34);
+  --steam-color-action-band-bottom: rgba(24, 34, 46, .58);
+  --steam-color-subbar: rgba(255, 255, 255, .048);
+  --steam-color-action-divider: rgba(255, 255, 255, .06);
+  --steam-color-overlay-soft: rgba(255, 255, 255, .12);
+  --steam-color-scroll-thumb: rgba(210, 222, 232, .23);
+  --steam-color-scroll-thumb-hover: rgba(230, 239, 246, .4);
+  --steam-shadow: rgba(0, 0, 0, .55);
+  --steam-shadow-strong: rgba(0, 0, 0, .8);
+
+  /* Sidebar selection. */
+  --steam-color-sidebar-label: #a5b3c2;
+  --steam-color-sidebar-count: #6e7b88;
+  --steam-color-list-installed: #eef3f7;
+  --steam-color-list-uninstalled: #7d8995;
+  --steam-color-list-text: #eef3f7;
+  --steam-color-list-hover: rgba(255, 255, 255, .065);
+  --steam-color-selection-mark: rgba(102, 192, 244, .75);
+  --steam-shadow-selection: rgba(0, 0, 0, .44);
+
+  /* Big Picture. */
+  --steam-color-big-picture-canvas: #10171e;
+  --steam-color-big-picture-panel: #1b2530;
+  --steam-color-big-picture-scrim: rgba(5, 10, 16, .6);
+  --steam-color-big-picture-hint: rgba(5, 9, 13, .76);
+  --steam-color-big-picture-grid: rgba(4, 9, 15, .48);
+
+  /* Controller button colors. */
+  --steam-color-pad-face: #14181f;
+  --steam-color-xbox-a: #52c41a;
+  --steam-color-xbox-b: #ff4d4f;
+  --steam-color-xbox-x: #1890ff;
+  --steam-color-xbox-y: #f5c542;
+  --steam-color-ps-x: #60a5fa;
+  --steam-color-ps-o: #f87171;
+  --steam-color-ps-square: #f472b6;
+  --steam-color-ps-triangle: #34d399;
+
+  /* Spacing, corners, and motion. */
+  --steam-space-3: .75rem;
+  --steam-space-6: 2rem;
+  --steam-border-focus-width: .2rem;
+  --steam-radius-sm: .14rem;
+  --steam-radius-md: .25rem;
+  --steam-motion-fast: .16s;
+  --steam-motion-normal: .26s;
+  --steam-motion-expand: .28s;
+  --steam-motion-ease: cubic-bezier(.22, 1, .36, 1);
+}

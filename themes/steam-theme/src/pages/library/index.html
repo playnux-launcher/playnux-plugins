@@ -1,0 +1,167 @@
+<div class="frame">
+  <aside class="rail">
+<div class="rail-top">
+<button type="button" class="rail-home" id="railHomeBtn">
+<span id="railHomeLabel">Início</span>
+</button>
+<button type="button" class="rail-icon-btn rail-grid-btn" id="railGridBtn" title="Grade">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+<rect x="3" y="3" width="8" height="8" rx="1"/>
+<rect x="13" y="3" width="8" height="8" rx="1"/>
+<rect x="3" y="13" width="8" height="8" rx="1"/>
+<rect x="13" y="13" width="8" height="8" rx="1"/>
+</svg>
+</button>
+</div>
+<div class="rail-controls">
+<select class="rail-select" id="railFilterSelect" aria-label="Jogos e Softwares">
+<option value="all" id="railOptAll">Jogos e Softwares</option>
+<option value="favorites" id="railOptFavorites">Favoritos</option>
+<option value="recent" id="railOptRecent">Recentes</option>
+<option value="installed" id="railOptInstalled">Instalados</option>
+<option value="other" id="railOptOther">Não Steam</option>
+</select>
+<button type="button" class="rail-icon-btn" id="railSortBtn" aria-pressed="false" title="Ordenar">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+<path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm1 10.4 3.2 2-.9 1.5L11 13.3V7h2Z"/>
+</svg>
+</button>
+<button type="button" class="rail-icon-btn" id="railReadyBtn" aria-pressed="false" title="Prontos para Jogar">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+<path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm-2 14.5v-9l6.5 4.5Z"/>
+</svg>
+</button>
+</div>
+<div class="rail-search-wrap">
+<svg class="rail-search-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<circle cx="11" cy="11" r="7"/>
+<line x1="21" y1="21" x2="16.65" y2="16.65"/>
+</svg>
+<input class="search" id="search" placeholder="Buscar jogos" autocomplete="off" spellcheck="false">
+</div>
+<div id="railGames" class="rail-games">
+</div>
+</aside>
+  <main class="content">
+    <section class="hero" id="hero">
+<div class="heroInner">
+<div class="logo" id="heroLogo">
+</div>
+</div>
+</section>
+    <div class="page-sheet" id="pageSheet">
+    <div class="actionrow">
+<div class="play-group" id="playGroup">
+<button type="button" class="play" id="playBtn">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+<polygon points="6 3 20 12 6 21 6 3"/>
+</svg> <span id="playLabel">JOGAR</span>
+</button>
+<button type="button" class="play-arrow" id="playMenuBtn" aria-haspopup="true" aria-expanded="false" title="Mais ações">
+<svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+<polygon points="5 8 19 8 12 16"/>
+</svg>
+</button>
+<div class="play-menu" id="playMenu" hidden>
+<button type="button" id="playMenuPrimary">Jogar</button>
+<button type="button" id="playMenuProperties">Propriedades</button>
+<button type="button" id="playMenuUninstall" hidden>Desinstalar</button>
+</div>
+</div>
+<div class="metrics">
+<div class="metric">
+<svg class="metric-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+<path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2Zm0 16H5V9h14Z"/>
+</svg>
+<small id="lastLabel">ÚLTIMA SESSÃO</small>
+<strong id="lastPlayed">
+</strong>
+</div>
+<div class="metric">
+<svg class="metric-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+<path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm1 10.4 3.4 2.1-.9 1.4-4.5-2.7V6.5h2Z"/>
+</svg>
+<small id="timeLabel">TEMPO DE JOGO</small>
+<strong id="playtime">
+</strong>
+</div>
+<div class="metric">
+<svg class="metric-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+<path d="M4 5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H4Zm2 4h12v2H6V9Zm0 4h4v2H6v-2Zm10 0h2v2h-2v-2Z"/>
+</svg>
+<small id="sizeLabel">TAMANHO INSTALADO</small>
+<strong id="installSize">
+</strong>
+</div>
+</div>
+<div class="actionsRight">
+<button type="button" class="square" id="propertiesBtn" title="Propriedades">
+<svg class="icon-solid" viewBox="0 0 24 24" aria-hidden="true">
+<path d="M19.14 12.94a7.43 7.43 0 0 0 .05-.94 7.43 7.43 0 0 0-.05-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.28 7.28 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54a7.28 7.28 0 0 0-1.62.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.43 7.43 0 0 0-.05.94 7.43 7.43 0 0 0 .05.94L2.83 14.52a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .6.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54a.48.48 0 0 0 .48.41h3.84a.48.48 0 0 0 .48-.41l.36-2.54c.58-.24 1.12-.56 1.62-.94l2.39.96a.5.5 0 0 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64ZM12 15.5A3.5 3.5 0 1 1 15.5 12 3.5 3.5 0 0 1 12 15.5Z"/>
+</svg>
+</button>
+<button type="button" class="square" id="infoBtn" title="Informações do jogo">
+<svg class="icon-solid" viewBox="0 0 24 24" aria-hidden="true">
+<path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm1 15h-2v-6h2Zm0-8h-2V7h2Z"/>
+</svg>
+</button>
+<button type="button" class="square favorite-button" id="favoriteBtn" aria-label="Add to favorites" aria-pressed="false" title="Add to favorites">
+<svg viewBox="0 0 24 24" aria-hidden="true">
+<path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+</svg>
+</button>
+</div>
+</div>
+    <nav class="subbar" id="subbar" aria-label="Game links">
+<button type="button" id="linkSteamGridDB">SteamGridDB</button>
+<button type="button" id="linkProtonDB">ProtonDB</button>
+<button type="button" id="linkRunner">Wine / Runner</button>
+<button type="button" id="linkFolder">Pasta do Jogo</button>
+<button type="button" id="linkProperties">Propriedades</button>
+</nav>
+    <div class="details">
+<div class="summary">
+<div class="cover" id="detailCover">
+</div>
+<div class="desc" id="description">
+</div>
+<div class="facts" id="facts">
+</div>
+</div>
+<div class="columns">
+<div>
+<section class="section" id="aboutSection">
+<h3 id="aboutTitle">SOBRE O JOGO</h3>
+<div class="box" id="about">
+</div>
+</section>
+</div>
+<div>
+<section class="section">
+<h3 id="compatTitle">PLUGINS</h3>
+<div class="box" id="compat">
+</div>
+</section>
+<section class="section" id="scoresSection">
+<h3 id="scoresTitle">PONTUAÇÕES</h3>
+<div class="box" id="scores">
+</div>
+</section>
+</div>
+</div>
+</div>
+    </div>
+    <div class="grid" id="grid">
+<div class="gridhead">
+<strong id="gridTitle">Todos os jogos</strong>
+<small id="gridCount">
+</small>
+<select id="gridSort">
+<option value="playtime">Ordenar por horas jogadas</option>
+<option value="name">Nome</option>
+<option value="last">Última sessão</option>
+</select>
+</div>
+</div>
+  </main>
+</div>

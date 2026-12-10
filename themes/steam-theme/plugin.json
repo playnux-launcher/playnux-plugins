@@ -1,10 +1,11 @@
 {
   "apiVersion": 1,
   "id": "steam-theme",
-  "name": "Steam",
-  "version": "1.0.0",
-  "description": "The Steam client palette across the whole interface: dark blue surfaces, the green play button, and the blue accent.",
+  "name": "Steam-like",
+  "version": "2.2.2",
+  "description": "A Steam-style library with a compact game list, translucent game action bar, cover grid, and an independent Big Picture interface with large controller-friendly controls.",
   "kind": "theme",
+  "entry": "index.html",
   "style": "theme.css",
   "surface": "both"
 }
