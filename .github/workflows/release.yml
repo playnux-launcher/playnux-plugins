@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/Playnux
-          ref: v0.2.0-alpha
+          ref: v0.2.1-alpha
           path: .core-source
 
       - name: Link the Core module for this build

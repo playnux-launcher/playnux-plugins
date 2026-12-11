@@ -1,11 +1,11 @@
 {
-  "steam": "0.1.0-alpha",
-  "epic": "0.1.0-alpha",
-  "gog": "0.1.0-alpha",
-  "xbox": "0.1.0-alpha",
-  "emulation": "0.1.0-alpha",
-  "igdb": "0.1.0-alpha",
-  "steamgriddb": "0.1.0-alpha",
-  "protondb": "0.1.0-alpha",
-  "anticheat": "0.1.0-alpha"
+  "steam": "0.1.1-alpha",
+  "epic": "0.1.1-alpha",
+  "gog": "0.1.1-alpha",
+  "xbox": "0.1.1-alpha",
+  "emulation": "0.1.1-alpha",
+  "igdb": "0.1.1-alpha",
+  "steamgriddb": "0.1.1-alpha",
+  "protondb": "0.1.1-alpha",
+  "anticheat": "0.1.1-alpha"
 }

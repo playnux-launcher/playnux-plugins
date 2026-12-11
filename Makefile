@@ -14,15 +14,16 @@ all: check dist
 check:
 	go test ./...
 
-# The .so must be built with the same Go toolchain and flags as the app:
-# `plugin.Open` compares package hashes, and -trimpath changes them.
+# The .so must be built with the same Go toolchain, tags, and path normalization
+# as the app. Both release workflows use -trimpath so separate CI checkout paths
+# do not change the shared Core package hashes.
 dist:
 	@rm -rf dist
 	@for id in $(PLUGINS); do \
 		echo "▶ $$id"; \
 		mkdir -p "dist/$$id"; \
 		go run "./cmd/$$id" --manifest > "dist/$$id/plugin.json" || exit 1; \
-		go build -tags "$(GO_TAGS)" -buildmode=plugin -o "dist/$$id/plugin.so" "./cmd/$$id" || exit 1; \
+		go build -trimpath -tags "$(GO_TAGS)" -buildmode=plugin -o "dist/$$id/plugin.so" "./cmd/$$id" || exit 1; \
 	done
 	@for id in $(RELEASE_THEMES); do \
 		echo "▶ theme $$id"; \

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1-alpha — Alpha
+
+- Rebuild all official native plugins with `-trimpath` to match the Playnux
+  0.2.1-alpha binary across separate CI checkout paths.
+- Keep plugin IDs and their settings compatible with the previous alpha.
+
 ## 0.1.0-alpha — Alpha
 
 Initial alpha packages. Each plugin's package version is maintained in the

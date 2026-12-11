@@ -67,7 +67,7 @@ The Makefile runs the manifest printer and then the plugin build for every id:
 ```bash
 cd ../Playnux-Plugins
 go run ./cmd/steam --manifest > dist/steam/plugin.json
-go build -tags "gtk3,production" -buildmode=plugin -o dist/steam/plugin.so ./cmd/steam
+go build -trimpath -tags "gtk3,production" -buildmode=plugin -o dist/steam/plugin.so ./cmd/steam
 ```
 
 The result is the package layout Playnux loads at
@@ -100,6 +100,9 @@ version you are targeting, because a `.so` built with another toolchain does
 not load. The official Linux app uses
 `-tags gtk3,production`, so `GO_TAGS` in the Makefile defaults to it; a plugin
 built without those tags is rejected even when the source code is identical.
+Both the app and plugin release builds also use `-trimpath`, because their Core
+checkouts live at different paths in CI and Go includes build paths in plugin
+package hashes.
 `plugin-versions.json` at the repository root is the version source for each
 official plugin. Bump only the entries for packages that changed; the shared
 manifest helper embeds the file so the Go manifest and packaged `plugin.json`
