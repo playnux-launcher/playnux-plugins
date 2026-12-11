@@ -41,6 +41,7 @@ type RecentReport struct {
 // Intelligence is the derived ProtonDB summary shown in game details.
 type Intelligence struct {
 	AppID           string         `json:"app_id"`
+	SteamAppName    string         `json:"steam_app_name,omitempty"`
 	Available       bool           `json:"available"`
 	Tier            string         `json:"tier"`
 	Confidence      string         `json:"confidence,omitempty"`

@@ -48,6 +48,10 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 				Priority: 20,
 			},
 		},
+		GameProperties: []pluginapi.GamePropertyField{{
+			Key: "steam_app", Label: "Steam game for ProtonDB", Type: "steam_game", Tab: "general",
+			Description: "Link this game to its Steam title to look up ProtonDB compatibility.",
+		}},
 	}
 }
 
@@ -66,12 +70,12 @@ func (p *Plugin) CompatibilityCacheTTL() time.Duration { return 14 * 24 * time.H
 // Lookup returns an error when the source could not be reached, so Playnux
 // can retain its last successful result.
 func (p *Plugin) Lookup(ctx context.Context, game pluginapi.GameRef) (map[string]any, error) {
-	if !strings.EqualFold(strings.TrimSpace(game.PluginID), "steam") {
-		return nil, nil
+	appID := strings.TrimSpace(game.SteamAppID)
+	if appID == "" && strings.EqualFold(strings.TrimSpace(game.PluginID), "steam") {
+		appID = strings.TrimSpace(game.GameID)
 	}
-	appID := strings.TrimSpace(game.GameID)
 	if _, err := strconv.ParseUint(appID, 10, 64); err != nil {
-		return nil, nil
+		return map[string]any{"protondb": Intelligence{Available: false, URL: "", AppID: ""}}, nil
 	}
 	client := p.client
 	if client == nil {
@@ -81,6 +85,7 @@ func (p *Plugin) Lookup(ctx context.Context, game pluginapi.GameRef) (map[string
 	if err != nil {
 		return nil, err
 	}
+	intel.SteamAppName = game.SteamAppName
 	for _, platform := range game.Platforms {
 		if strings.EqualFold(strings.TrimSpace(platform), "linux") {
 			intel.NativeAvailable = true
