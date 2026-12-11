@@ -10,8 +10,8 @@ from the host and draws the library and, optionally, Big Picture.
 | [`steam-theme/`](steam-theme/) | both | Experimental alpha. Incomplete and excluded from release packages; build locally with `make themes` to test. |
 
 The contracts and the runnable examples live in the SDK:
-[`docs/THEMES.md`](../../Playnux-SDK/docs/THEMES.md) is normative, and
-[`templates/`](../../Playnux-SDK/templates/) has the SDK's theme starters and
+[`docs/THEMES.md`](https://github.com/playnux-launcher/playnux-SDK/blob/main/docs/THEMES.md) is normative, and
+[`templates/`](https://github.com/playnux-launcher/playnux-SDK/tree/main/templates) has the SDK's theme starters and
 complete examples.
 
 ## What a theme package contains
@@ -100,14 +100,14 @@ const { bridge, data, glyphs, input, keyboard, nav, search, settings, ui } = win
 ```
 
 The module list and every signature are in
-[`docs/THEMES.md`](../../Playnux-SDK/docs/THEMES.md#shared-theme-runtime-optional).
+[`docs/THEMES.md`](https://github.com/playnux-launcher/playnux-SDK/blob/main/docs/THEMES.md#shared-theme-runtime-optional).
 Anything the runtime owns does not belong in a theme: a theme keeps its layout,
 its skin, its vocabulary, and its selection logic.
 
 ## Making a theme
 
 1. Copy a starting point from
-   [`Playnux-SDK/templates`](../../Playnux-SDK/templates/):
+   [`Playnux-SDK/templates`](https://github.com/playnux-launcher/playnux-SDK/tree/main/templates):
    - `minimal-theme` — one HTML file on the raw bridge;
    - `minimal-big-picture` — the minimum controller navigation and search;
    - `example-theme` — the complete List/Grid/Big Picture reference.

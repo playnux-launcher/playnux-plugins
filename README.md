@@ -26,7 +26,7 @@ Everything else lives in this repository:
 | `stores/`, `metadata/` | The domain code of each plugin, one package per plugin. |
 | `shared/heroic/` | Go code two or more plugins share: Heroic and Legendary libraries, Proton folders, launch URIs. |
 | `themes/<id>/` | A theme package with a frontend entry or palette stylesheet; [`themes/README.md`](themes/README.md) is the index. |
-| `docs/` | Repository-specific documentation. Plugin contracts and examples live in [Playnux-SDK](../Playnux-SDK/README.md). |
+| `docs/` | Repository-specific documentation. Plugin contracts and examples live in the [Playnux-SDK](https://github.com/playnux-launcher/playnux-SDK). |
 
 ## How a plugin talks to the Core
 
@@ -34,8 +34,8 @@ A plugin never imports the database, the window, or Wails. It implements an
 interface, returns data or a command, and the Core persists, renders, or executes
 it. The runnable connection example, including manifest, settings, filesystem
 requests, and compatibility fields, lives in
-[`Playnux-SDK/templates/example-connection`](../Playnux-SDK/templates/example-connection/).
-The SDK's [`Plugin connection guide`](../Playnux-SDK/docs/PLUGIN-CONNECTION.md)
+[`Playnux-SDK/templates/example-connection`](https://github.com/playnux-launcher/playnux-SDK/tree/main/templates/example-connection).
+The SDK's [`Plugin connection guide`](https://github.com/playnux-launcher/playnux-SDK/blob/main/docs/PLUGIN-CONNECTION.md)
 covers the full path, along with store and metadata examples.
 
 ## Entry points and `cmd/`
@@ -144,10 +144,10 @@ Each kind of detail has one normative home; this README only points there:
 - [`themes/README.md`](themes/README.md) — package layout and manifest fields,
   the two shapes (CSS-only or HTML frontend), surfaces, the sandbox, and how to
   build and preview the themes in this repository.
-- [`../Playnux-SDK/docs/THEMES.md`](../Playnux-SDK/docs/THEMES.md) — the
+- [`Playnux-SDK/docs/THEMES.md`](https://github.com/playnux-launcher/playnux-SDK/blob/main/docs/THEMES.md) — the
   normative contract: browser API, message bridge, the fixed Settings boundary,
   and the optional shared runtime.
-- [`../Playnux-SDK/templates/`](../Playnux-SDK/templates/) — starting points:
+- [`Playnux-SDK/templates/`](https://github.com/playnux-launcher/playnux-SDK/tree/main/templates) — starting points:
   `minimal-theme`, `minimal-big-picture`, and `example-theme`.
 
 Appearance has two independent pickers, the library theme and the Big Picture

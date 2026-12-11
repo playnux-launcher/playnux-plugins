@@ -155,7 +155,7 @@ func (c *Client) catalog(ctx context.Context) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	request.Header.Set("User-Agent", "Playnux/1.0 (+https://github.com/playnux)")
+	request.Header.Set("User-Agent", "Playnux/1.0 (+https://github.com/playnux-launcher)")
 	request.Header.Set("Accept", "application/json")
 
 	client := c.HTTP

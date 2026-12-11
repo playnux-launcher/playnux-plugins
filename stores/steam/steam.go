@@ -288,7 +288,7 @@ func (s *Provider) fetchCommunityLibrary(ctx context.Context) ([]*models.Game, e
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "Playnux/1.0 (+https://github.com/playnux)")
+	req.Header.Set("User-Agent", "Playnux/1.0 (+https://github.com/playnux-launcher)")
 	req.Header.Set("Accept", "application/xml,text/xml;q=0.9,*/*;q=0.8")
 
 	resp, err := http.DefaultClient.Do(req)

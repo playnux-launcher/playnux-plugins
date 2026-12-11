@@ -179,7 +179,7 @@ func (c *Client) fetchReports(ctx context.Context, template, appID string) ([]Re
 	if err != nil {
 		return nil, err
 	}
-	request.Header.Set("User-Agent", "Playnux/1.0 (+https://github.com/playnux)")
+	request.Header.Set("User-Agent", "Playnux/1.0 (+https://github.com/playnux-launcher)")
 	request.Header.Set("Accept", "application/json")
 
 	response, err := c.client().Do(request)
@@ -210,7 +210,7 @@ func (c *Client) fetchSummary(ctx context.Context, appID string) (summary, error
 	if err != nil {
 		return summary{}, err
 	}
-	request.Header.Set("User-Agent", "Playnux/1.0 (+https://github.com/playnux)")
+	request.Header.Set("User-Agent", "Playnux/1.0 (+https://github.com/playnux-launcher)")
 	request.Header.Set("Accept", "application/json")
 
 	response, err := c.client().Do(request)
