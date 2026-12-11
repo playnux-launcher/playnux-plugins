@@ -1,4 +1,12 @@
 /* Shared base: reset, document chrome, and the few widgets both screens use. */
+html[data-reduced-motion] *,
+html[data-reduced-motion] *::before,
+html[data-reduced-motion] *::after {
+  animation: none !important;
+  scroll-behavior: auto !important;
+  transition: none !important;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -175,8 +183,8 @@ button svg {
 
 @keyframes bp-content-in {
   from {
-    opacity: 0;
-    transform: translateY(1rem);
+    opacity: .82;
+    transform: translateY(.25rem);
   }
   to {
     opacity: 1;

@@ -1,10 +1,11 @@
-// Labels owned by Big Picture: tabs, shelf, grid filters, and settings.
+// Labels owned by Big Picture: tabs and grid filters. The settings drawer is
+// built by the shared runtime from state.js, so it needs no labels here.
 function localizeBigPicture() {
   byId("bpSearch").placeholder = S.search;
   byId("homeTabLabel").textContent = S.recent;
-  byId("libraryTabLabel").textContent = interfaceLanguage === "pt" ? "Biblioteca" : "Library";
-  byId("installedTabLabel").textContent = interfaceLanguage === "pt" ? "Instalados" : "Installed";
-  byId("favoritesTabLabel").textContent = interfaceLanguage === "pt" ? "Favoritos" : "Favorites";
+  byId("libraryTabLabel").textContent = S.libraryTab;
+  byId("installedTabLabel").textContent = S.installed;
+  byId("favoritesTabLabel").textContent = S.favorites;
   byId("bpAll").firstChild.textContent = `${S.allGamesUpper} `;
   byId("bpInstalled").firstChild.textContent = `${S.installedUpper} `;
   byId("bpFavorites").firstChild.textContent = `${S.favoritesUpper} `;
@@ -16,6 +17,4 @@ function localizeBigPicture() {
   byId("bpSearchBtn").title = S.search;
   byId("bpSearchBtn").setAttribute("aria-label", S.search);
   byId("bpAvatar").setAttribute("aria-label", S.profileLabel);
-  byId("systemSettings").textContent = S.systemSettings;
-  byId("trailerLabel").textContent = S.trailerLabel;
 }

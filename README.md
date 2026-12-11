@@ -16,7 +16,7 @@ Everything else lives in this repository:
 - stores: `steam`, `epic`, `gog`, `xbox`, `emulation`;
 - metadata: `igdb`, `steamgriddb`;
 - compatibility: `protondb`, `anticheat`;
-- themes: `steam-theme`, `playnite-light`.
+- themes: `steam-theme`. See [`themes/README.md`](themes/README.md) for how a theme is made.
 
 ## Folders
 
@@ -25,7 +25,7 @@ Everything else lives in this repository:
 | `cmd/<id>/` | The `main` package of a plugin: it exports `NewPlugin` and prints the manifest with `--manifest`. |
 | `stores/`, `metadata/` | The domain code of each plugin, one package per plugin. |
 | `shared/heroic/` | Go code two or more plugins share: Heroic and Legendary libraries, Proton folders, launch URIs. |
-| `themes/<id>/` | A theme package with a frontend entry or palette stylesheet. |
+| `themes/<id>/` | A theme package with a frontend entry or palette stylesheet; [`themes/README.md`](themes/README.md) is the index. |
 | `examples/` | Teaching plugins that are not part of `dist/`; `plugin-connection` shows the full Core link. |
 | `docs/` | Guides; start with [`PLUGIN-CONNECTION.md`](docs/PLUGIN-CONNECTION.md). |
 
@@ -94,7 +94,10 @@ make dist    # dist/<id>/plugin.so + plugin.json for plugins, frontend assets fo
 Each plugin is a `main` package in `cmd/<id>` that exports `NewPlugin`. The `.so`
 is opened by Playnux with `plugin.Open`; therefore it must be compiled with the
 **same Go version and build tags** used for the Playnux binary and against the
-same version of `github.com/playnux/core`. The official Linux app uses
+same version of `github.com/playnux/core`. Official Playnux releases are built
+with Go 1.27.2; check `GO_VERSION` in the Playnux release workflow for the
+version you are targeting, because a `.so` built with another toolchain does
+not load. The official Linux app uses
 `-tags gtk3,production`, so `GO_TAGS` in the Makefile defaults to it; a plugin
 built without those tags is rejected even when the source code is identical.
 `make dist` also prints the Go manifest to `plugin.json` so the catalog package
@@ -125,63 +128,54 @@ or updating a plugin, restart Playnux; Go plugins cannot be unloaded while the
 process is running. A theme needs no restart: the Appearance screen lists it as
 soon as it is installed and applies it when chosen.
 
-## Theme packages
+## Themes
 
-A theme is a package with two files:
+A theme is a package here too, but it is not a plugin: `kind` is `"theme"`, it
+declares at most an `entry` HTML frontend and a `style` palette, and a package
+that ships `plugin.so` is refused. Capabilities, settings, slots, and data
+fields are not allowed.
 
-```json
-{
-  "apiVersion": 1,
-  "id": "steam-theme",
-  "name": "Steam",
-  "version": "1.0.0",
-  "description": "The Steam client palette across the whole interface.",
-  "kind": "theme",
-  "style": "theme.css",
-  "surface": "both"
-}
-```
+Each kind of detail has one normative home; this README only points there:
 
-`style` names the stylesheet inside the package; a theme cannot declare
-capabilities, settings, slots, or data fields, and a package that ships `plugin.so`
-is refused. The stylesheet overrides the CSS tokens (`--bg`, `--panel`, `--text`,
-`--accent`, `--system-*`, …) and may rewrite the free screens' rules; the system
-screens keep their layout and only change color and text font.
+- [`themes/README.md`](themes/README.md) — package layout and manifest fields,
+  the two shapes (CSS-only or HTML frontend), surfaces, the sandbox, and how to
+  build and preview the themes in this repository.
+- [`../Playnux-SDK/docs/THEMES.md`](../Playnux-SDK/docs/THEMES.md) — the
+  normative contract: browser API, message bridge, the fixed Settings boundary,
+  and the optional shared runtime.
+- [`../Playnux-SDK/templates/`](../Playnux-SDK/templates/) — starting points:
+  `minimal-theme`, `minimal-big-picture`, and `example-theme`.
 
-### Surfaces
+Appearance has two independent pickers, the library theme and the Big Picture
+theme, and each lists the packages whose `surface` matches it. Install manually
+into `~/.local/share/playnux/themes/<id>/` with `plugin.json` and the assets it
+declares. Theme ids share the namespace with plugins, so `steam` is the store
+and `steam-theme` is the theme. A theme applies without restarting.
 
-`surface` says which screen the theme restyles. Appearance has two independent
-choices — the library theme and the Big Picture theme — and each picker lists
-the packages that match its slot.
-
-| Value | Where it applies |
-| --- | --- |
-| `app` (or empty) | The library and the normal screens. |
-| `big-picture` | Only the Big Picture screen. |
-| `both` | The normal screens and Big Picture. |
-
-Playnux scopes CSS presets to the selected surfaces. A theme can also supply
-an HTML entry and own the List, Grid, and Big Picture layouts and navigation.
-See the [SDK theme API](../Playnux-SDK/docs/THEMES.md) for the bridge and the
-fixed Settings boundary.
-
-The distributed themes are Playnite Light and Steam. Big Picture Cinema is no
-longer packaged here because the built-in Big Picture now carries its
-larger-cover tuning. An existing installation under
-`~/.local/share/playnux/themes/big-picture-cinema/` keeps working until the user
-removes it; if it is absent, Big Picture follows the normal fallback.
-
-Install manually into `~/.local/share/playnux/themes/<id>/` with `plugin.json` and
-the stylesheet, next to the `plugins/` folder. Ids are shared with plugins, so a
-theme needs its own id: the Steam store plugin is `steam`, the Steam theme is
-`steam-theme`.
+Only `steam-theme` is packaged here: it is the single entry in `THEMES` in the
+`Makefile`, and both `make dist` and `make themes` copy it to
+`dist/steam-theme/`. The built-in Playnux Dark theme (`theme-playnite-dark`)
+ships inside the application, not in this repository; Playnite Light is not
+distributed here either. Big Picture Cinema is no longer packaged, because the
+built-in Big Picture now carries its larger-cover tuning: a folder left under
+`~/.local/share/playnux/themes/big-picture-cinema/` by an older install keeps
+loading until the user removes it, but a fresh install has no such theme and Big
+Picture follows its default fallback.
 
 ## Security
 
-The plugin runs inside the Playnux process through Go's `plugin` package. A plugin
-with a bug can crash the application; that is why the catalog requires an exact PR,
-SemVer version, and SHA-256. The Core still owns the database, the vault, and the
-credentials; the plugin receives only the access token when it needs one.
+The plugin runs inside the Playnux process through Go's `plugin` package, so it
+is not sandboxed: it has the same files, network, and processes the user has. A
+plugin with a bug can crash the application; that is why the catalog requires an
+exact PR, SemVer version, and SHA-256. The manifest capabilities gate what the
+Core hands over, not what native code can do by itself. The Core still owns the
+database, the vault, and the credentials; the plugin receives only the access
+token when it needs one.
 
-Full frontends run in an isolated frame with the documented theme API.
-The Core rejects native binaries in theme packages.
+A theme has no native code — the Core rejects native binaries in theme packages.
+An HTML theme runs its JavaScript in a separate frame with
+`sandbox="allow-scripts"`, an opaque origin, and a CSP of `default-src 'none'`
+plus same-package assets and `https:` images and media. It cannot touch the app
+DOM, storage, or credentials, and scripted network calls (`fetch`, XHR,
+WebSocket) and forms are blocked, while `https:` images and media still load.
+See [`themes/README.md`](themes/README.md) for the details.

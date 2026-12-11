@@ -377,9 +377,7 @@ button.game {
   border: 0;
   background: transparent;
   text-align: left;
-  transform: scale(.9);
-  transform-origin: left center;
-  transition: background var(--steam-motion-fast) ease, color var(--steam-motion-fast) ease, transform var(--steam-motion-fast) ease;
+  transition: background var(--steam-motion-fast) ease, color var(--steam-motion-fast) ease;
 }
 
 button.game.is-installed {
@@ -400,7 +398,6 @@ button.game.selected {
   border-radius: var(--steam-radius-sm);
   background: linear-gradient(90deg, var(--steam-color-surface-selected), var(--steam-color-surface-selected-end));
   color: var(--steam-color-white);
-  transform: scale(1);
 }
 
 button.game.selected::before {
@@ -1071,6 +1068,15 @@ button.game:disabled {
   box-shadow: 0 0.2857rem 0.8571rem rgba(0, 0, 0, .55);
 }
 
+.poster-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
 .poster:after {
   content: '';
   position: absolute;
@@ -1100,7 +1106,7 @@ button.game:disabled {
   aspect-ratio: 2 / 3;
   border-radius: 0.2143rem;
   background-color: var(--steam-color-card-empty);
-  background-size: contain;
+  background-size: cover;
   background-position: center;
   box-shadow: none;
 }

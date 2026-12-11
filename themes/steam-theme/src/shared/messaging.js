@@ -1,12 +1,18 @@
 // Outbound half of the public theme bridge.
 //
-// The host validates every message again; this file only names the channel and
-// wraps postMessage so screens do not repeat the envelope.
-const bridgeChannel = "playnux:theme";
-const bridgeVersion = 1;
+// The runtime owns the channel, the version, and the ready handshake. This file
+// only names the actions the screens send, so a screen never repeats the
+// envelope.
+let theme = null; // assigned by bridge.js once the runtime connected.
 
 function sendToHost(type, payload = {}) {
-  window.parent.postMessage({ channel: bridgeChannel, version: bridgeVersion, type, ...payload }, "*");
+  if (!theme) return;
+  if (type === "action") {
+    const { action, gameId, ...extra } = payload;
+    theme.action(action, gameId, extra);
+    return;
+  }
+  if (type === "request") theme.requestPlugins(payload.gameId, payload.requestId);
 }
 
 function sendAction(action, gameId) {

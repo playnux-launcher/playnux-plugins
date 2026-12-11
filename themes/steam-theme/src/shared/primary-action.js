@@ -1,28 +1,38 @@
 // The primary game action shared by List and Big Picture.
+//
+// The rules live in the shared runtime; the labels belong to this theme.
+const {
+  primaryActionOf,
+  operationLabel: runtimeOperationLabel,
+  primaryLabel: runtimePrimaryLabel,
+  primaryDisabled: runtimePrimaryDisabled,
+} = window.PlaynuxTheme.data;
+
+const primaryLabels = () => ({
+  play: S.play,
+  install: S.install,
+  unavailable: S.unavailable,
+  launching: S.launching,
+  installing: S.installing,
+  uninstalling: S.uninstalling,
+});
+
 function primaryAction() {
   const game = selected();
   if (!game || state.busy) return;
-  const capabilities = game.capabilities || {};
-  if (capabilities.launch) sendAction("launch", game.id);
-  else if (capabilities.install) sendAction("install", game.id);
-  else notice(capabilities.launchReason || S.noticeUnavailable);
+  const action = primaryActionOf(game);
+  if (action) sendAction(action, game.id);
+  else notice(game.capabilities?.launchReason || S.noticeUnavailable);
 }
 
 function operationLabel(game) {
-  if (!game) return "";
-  if (game.operation === "launching") return S.launching;
-  if (game.operation === "installing") return S.installing;
-  if (game.operation === "uninstalling") return S.uninstalling;
-  return "";
+  return runtimeOperationLabel(game, primaryLabels());
 }
 
 function primaryLabel(game) {
-  const capabilities = game?.capabilities || {};
-  return operationLabel(game)
-    || (capabilities.launch ? S.play : capabilities.install ? S.install : S.unavailable);
+  return runtimePrimaryLabel(game, primaryLabels());
 }
 
 function primaryDisabled(game) {
-  const capabilities = game?.capabilities || {};
-  return state.busy || (!capabilities.launch && !capabilities.install);
+  return runtimePrimaryDisabled(game, state.busy);
 }

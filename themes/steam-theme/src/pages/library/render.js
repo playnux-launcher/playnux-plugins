@@ -5,6 +5,8 @@
 let readyOnly = false;
 let railSort = "name";
 const collapsedRailGroups = new Set();
+const railGameRows = new Map();
+let railArtworkObserver = null;
 
 function railGamesList() {
   const filtered = state.games.filter((game) => {
@@ -15,95 +17,107 @@ function railGamesList() {
   return sortedGames(filtered, railSort);
 }
 
+function thumbnailURL(sourceUrl, role) {
+  return artworkThumbnailURL(sourceUrl, role);
+}
+
+function loadImageArtwork(image, sourceUrl, role, onFailure) {
+  loadArtwork(image, sourceUrl, role, onFailure);
+}
+
+function setBackgroundArtwork(node, sourceUrl, role) {
+  const source = safeArtworkURL(sourceUrl);
+  if (node.dataset.artworkSource === source
+    && (node.dataset.thumbnailPending === "true" || node.style.backgroundImage)) return;
+  node.dataset.artworkSource = source;
+  delete node.dataset.thumbnailPending;
+  if (!source) {
+    setArtwork(node, "");
+    return;
+  }
+  const thumbnail = thumbnailURL(source, role);
+  if (thumbnail === source) {
+    setArtwork(node, source);
+    return;
+  }
+
+  // CSS backgrounds have no error event. Probe the optimized local file once,
+  // then let the browser reuse its HTTP cache for the visible background.
+  const probe = new Image();
+  probe.decoding = "async";
+  probe.fetchPriority = "high";
+  probe.onload = () => {
+    if (node.dataset.artworkSource !== source) return;
+    delete node.dataset.thumbnailPending;
+    setArtwork(node, thumbnail);
+  };
+  probe.onerror = () => {
+    if (node.dataset.artworkSource !== source) return;
+    delete node.dataset.thumbnailPending;
+    setArtwork(node, source);
+  };
+  node.dataset.thumbnailPending = "true";
+  probe.src = thumbnail;
+}
+
 function iconNode(game) {
   if (game.icon) {
     const image = element("img", "mini");
-    image.src = game.icon;
     image.alt = "";
-    image.loading = "lazy";
-    image.addEventListener("error", () => image.replaceWith(iconFallback(game.name)), { once: true });
+    image.decoding = "async";
+    image.fetchPriority = "low";
+    image.dataset.iconSource = game.icon;
+    observeRailIcon(image, game.icon, game.name);
     return image;
   }
   return iconFallback(game.name);
+}
+
+function observeRailIcon(image, source, name) {
+  if (typeof IntersectionObserver !== "function") {
+    loadRailIcon(image, source, name);
+    return;
+  }
+  if (!railArtworkObserver) {
+    railArtworkObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const target = entry.target;
+        railArtworkObserver.unobserve(target);
+        if (target.isConnected) loadRailIcon(target, target.dataset.iconSource, target.closest(".game")?.title || name);
+      }
+    }, { root: document.querySelector(".rail"), rootMargin: "180px 0px" });
+  }
+  railArtworkObserver.observe(image);
+}
+
+function loadRailIcon(image, source, name) {
+  if (!source || image.dataset.iconRequested === source) return;
+  image.dataset.iconRequested = source;
+  loadImageArtwork(image, source, "icon", () => {
+    if (!image.isConnected) return;
+    const fallback = iconFallback(name);
+    fallback.dataset.iconFallbackFor = source;
+    image.replaceWith(fallback);
+  });
 }
 
 function iconFallback(name) {
   return element("span", "mini mini-fallback", initials(name));
 }
 
-const trimmedLogoCache = new Map();
-
-function trimTransparentBounds(image) {
-  const w = image.naturalWidth || 0;
-  const h = image.naturalHeight || 0;
-  if (!w || !h) return null;
-  const scale = Math.min(1, 1024 / Math.max(w, h));
-  const cw = Math.max(1, Math.round(w * scale));
-  const ch = Math.max(1, Math.round(h * scale));
-  const canvas = document.createElement("canvas");
-  canvas.width = cw;
-  canvas.height = ch;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return null;
-  ctx.drawImage(image, 0, 0, cw, ch);
-  const { data } = ctx.getImageData(0, 0, cw, ch);
-
-  let minX = cw;
-  let minY = ch;
-  let maxX = -1;
-  let maxY = -1;
-  for (let y = 0; y < ch; y++) {
-    const row = y * cw * 4;
-    for (let x = 0; x < cw; x++) {
-      if (data[row + x * 4 + 3] > 12) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-    }
-  }
-  if (maxX < minX || maxY < minY) return null;
-  const tw = maxX - minX + 1;
-  const th = maxY - minY + 1;
-  if (tw === cw && th === ch) return null;
-
-  const out = document.createElement("canvas");
-  out.width = tw;
-  out.height = th;
-  out.getContext("2d")?.drawImage(canvas, minX, minY, tw, th, 0, 0, tw, th);
-  return out.toDataURL("image/png");
-}
-
-function applyTrimmedLogo(image, sourceUrl) {
-  if (!sourceUrl) return;
-  if (trimmedLogoCache.has(sourceUrl)) {
-    const cached = trimmedLogoCache.get(sourceUrl);
-    if (cached) image.src = cached;
-    return;
-  }
-  const probe = new Image();
-  probe.crossOrigin = "anonymous";
-  probe.addEventListener("load", () => {
-    let trimmed = null;
-    try {
-      trimmed = trimTransparentBounds(probe);
-    } catch {
-      trimmed = null;
-    }
-    trimmedLogoCache.set(sourceUrl, trimmed);
-    if (trimmed && image.isConnected) image.src = trimmed;
-  }, { once: true });
-  probe.src = sourceUrl;
-}
-
 function logoNode(game) {
   if (game.logo) {
     const image = element("img");
-    image.src = game.logo;
     image.alt = game.name;
-    image.loading = "lazy";
-    applyTrimmedLogo(image, game.logo);
+    // This image is in the visible hero; lazy-loading it makes the most
+    // prominent artwork wait behind off-screen covers in the library grid.
+    image.loading = "eager";
+    image.decoding = "async";
+    image.fetchPriority = "high";
+    loadImageArtwork(image, game.logo, "logo", () => {
+      if (image.isConnected) image.replaceWith(element("div", "logo-text", displayName(game.name).toUpperCase()));
+    });
     return image;
   }
   return element("div", "logo-text", displayName(game.name).toUpperCase());
@@ -120,7 +134,7 @@ function factsInto(node, pairs) {
 // Page chrome: the view switch, the search box, and the library count. It is
 // part of the library screen, not of the shared snapshot.
 function renderChrome() {
-  applyThemeScale();
+  // The shared runtime applies `--theme-scale` from the state message.
   document.body.classList.toggle("listmode", view === "list");
   document.body.classList.toggle("gridmode", view === "grid");
   byId("listBtn").classList.toggle("active", view === "list");
@@ -162,19 +176,44 @@ function buildRailGroups(games) {
   return groups;
 }
 
-function railGameButton(game) {
-  const button = element(
-    "button",
-    `game${game.id === selectedId ? " selected" : ""}${game.installed ? " is-installed" : " is-uninstalled"}`
-  );
-  button.type = "button";
-  button.dataset.gameId = game.id;
+function railGameButton(game, groupKey) {
+  const rowKey = `${groupKey}\0${game.id}`;
+  let button = railGameRows.get(rowKey);
+  if (!button) {
+    button = element("button", "game");
+    button.type = "button";
+    button.dataset.gameId = game.id;
+    button.addEventListener("click", () => {
+      selectGame(button.dataset.gameId);
+      if (view !== "list") setView("list");
+    });
+    railGameRows.set(rowKey, button);
+  }
+  button.className = `game${game.id === selectedId ? " selected" : ""}${game.installed ? " is-installed" : " is-uninstalled"}`;
   button.title = game.name;
-  button.append(iconNode(game), element("span", "game-name", game.name));
-  button.addEventListener("click", () => {
-    selectGame(game.id);
-    if (view !== "list") setView("list");
-  });
+  const currentIcon = button.querySelector(".mini");
+  const iconSource = game.icon || "";
+  if (iconSource) {
+    const sameLoadedOrPendingImage = currentIcon?.tagName === "IMG" && currentIcon.dataset.iconSource === iconSource;
+    const sameFailedImage = currentIcon?.dataset.iconFallbackFor === iconSource;
+    if (!sameLoadedOrPendingImage && !sameFailedImage) {
+      if (currentIcon) railArtworkObserver?.unobserve(currentIcon);
+      currentIcon?.replaceWith(iconNode(game));
+      if (!currentIcon) button.append(iconNode(game));
+    }
+  } else if (currentIcon?.tagName === "IMG") {
+    railArtworkObserver?.unobserve(currentIcon);
+    currentIcon.replaceWith(iconFallback(game.name));
+  } else if (currentIcon) {
+    currentIcon.textContent = initials(game.name);
+  } else {
+    button.append(iconFallback(game.name));
+  }
+  let name = button.querySelector(".game-name");
+  if (!name) {
+    name = element("span", "game-name", game.name);
+    button.append(name);
+  } else if (name.textContent !== game.name) name.textContent = game.name;
   return button;
 }
 
@@ -203,6 +242,7 @@ function renderRail() {
   const searching = Boolean(query.trim());
   const groups = buildRailGroups(games);
   const nodes = [];
+  const visibleRowKeys = new Set();
 
   for (const group of groups) {
     const collapsed = !searching && collapsedRailGroups.has(group.key);
@@ -223,7 +263,11 @@ function renderRail() {
 
     if (!collapsed) {
       const list = element("div", "rail-group-items");
-      for (const game of group.games) list.append(railGameButton(game));
+      for (const game of group.games) {
+        const key = `${group.key}\0${game.id}`;
+        visibleRowKeys.add(key);
+        list.append(railGameButton(game, group.key));
+      }
       nodes.push(list);
     }
   }
@@ -232,6 +276,13 @@ function renderRail() {
     nodes.push(element("p", "rail-empty", S.emptyFilter));
   }
 
+  for (const [key, button] of railGameRows) {
+    if (visibleRowKeys.has(key)) continue;
+    const image = button.querySelector(".mini");
+    if (image) railArtworkObserver?.unobserve(image);
+    button.remove();
+    railGameRows.delete(key);
+  }
   railGames.replaceChildren(...nodes);
 }
 
@@ -355,8 +406,7 @@ function renderHero(game) {
     return;
   }
   const art = game.background || game.cover;
-  const safeArt = art ? `url("${safeArtworkURL(art)}")` : "none";
-  hero.style.backgroundImage = safeArt;
+  setBackgroundArtwork(hero, art, "banner");
   updateHeroTint(game, art);
   byId("heroLogo").replaceChildren(logoNode(game));
 }
@@ -563,7 +613,7 @@ function renderList() {
     return;
   }
 
-  setArtwork(byId("detailCover"), game.cover || game.background);
+  setBackgroundArtwork(byId("detailCover"), game.cover || game.background, "cover");
   byId("description").textContent = game.description || "";
   factsInto(byId("facts"), [
     [S.developer, (game.developers || []).join(", ")],
@@ -606,14 +656,63 @@ function renderLibrarySelection() {
   document.querySelectorAll(".tile").forEach((button) => {
     button.classList.toggle("selected", button.dataset.gameId === selectedId);
   });
+  scheduleLibrarySelectionDetails();
+}
+
+let librarySelectionTimer = 0;
+function scheduleLibrarySelectionDetails() {
+  window.clearTimeout(librarySelectionTimer);
+  const id = selectedId;
+  librarySelectionTimer = window.setTimeout(() => {
+    librarySelectionTimer = 0;
+    if (selectedId === id) renderLibrarySelectionDetails();
+  }, 50);
+}
+
+function renderLibrarySelectionDetails() {
   renderList();
+}
+
+let gridArtworkObserver = null;
+
+function observeGridArtwork(image, sourceUrl) {
+  if (typeof IntersectionObserver !== "function") {
+    loadImageArtwork(image, sourceUrl, "cover", () => image.remove());
+    return;
+  }
+  image.dataset.artworkSource = sourceUrl;
+  if (!gridArtworkObserver) {
+    gridArtworkObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const target = entry.target;
+        const source = target.dataset.artworkSource;
+        gridArtworkObserver.unobserve(target);
+        delete target.dataset.artworkSource;
+        if (source && target.isConnected) {
+          target.fetchPriority = target.closest(".tile")?.classList.contains("selected") ? "high" : "low";
+          loadImageArtwork(target, source, "cover", () => {
+            const poster = target.parentElement;
+            if (!poster?.isConnected) return;
+            poster.classList.add("poster-fallback");
+            poster.textContent = initials(target.closest(".tile")?.title);
+          });
+        }
+      }
+    }, { rootMargin: "720px 0px" });
+  }
+  gridArtworkObserver.observe(image);
 }
 
 function renderGrid() {
   const games = sortedGames(filterGames(filter, query), sort);
   byId("gridTitle").textContent = S.allGames;
   byId("gridCount").textContent = `(${games.length}/${state.games.length})`;
-  grid.querySelectorAll(".tile, .grid-empty").forEach((tile) => tile.remove());
+  grid.querySelectorAll(".tile, .grid-empty").forEach((tile) => {
+    const image = tile.querySelector(".poster-image");
+    if (image) gridArtworkObserver?.unobserve(image);
+    tile.remove();
+  });
   if (!games.length) {
     const empty = element("p", "plugin-note grid-empty", S.emptyFilter);
     empty.style.gridColumn = "1/-1";
@@ -626,8 +725,15 @@ function renderGrid() {
     tile.dataset.gameId = game.id;
     tile.title = game.name;
     const poster = element("div", "poster");
-    if (game.cover || game.background) setArtwork(poster, game.cover || game.background);
-    else {
+    if (game.cover || game.background) {
+      const image = element("img", "poster-image");
+      image.alt = "";
+      image.loading = "eager";
+      image.decoding = "async";
+      image.draggable = false;
+      poster.append(image);
+      observeGridArtwork(image, game.cover || game.background);
+    } else {
       poster.classList.add("poster-fallback");
       poster.textContent = initials(game.name);
     }

@@ -1,10 +1,13 @@
 // Interface language and strings.
 //
-// The public bridge does not send the user's language, so the theme follows the
-// browser language. Every visible sentence lives here; screens call `S` and
-// never hard-code a label.
-const interfaceLanguage = (navigator.language || "en").toLowerCase().startsWith("pt") ? "pt" : "en";
-const locale = interfaceLanguage === "pt" ? "pt-BR" : "en";
+// The runtime follows the host language and publishes it in the state message.
+// The theme starts with the same value and swaps its table once the host
+// answers, so a mismatch between the OS and Playnux still renders correctly.
+// Every visible sentence lives here; screens call `S` and never hard-code a
+// label.
+const languageKey = () => (window.PlaynuxTheme.i18n.language() === "pt-BR" ? "pt" : "en");
+let interfaceLanguage = languageKey();
+let locale = interfaceLanguage === "pt" ? "pt-BR" : "en";
 
 const strings = {
   en: {
@@ -44,6 +47,7 @@ const strings = {
     list: "List",
     grid: "Grid",
     bigPicture: "Big Picture",
+    libraryTab: "Library",
     allGames: "All games",
     sortPlaytime: "Sort by hours played",
     sortName: "Name",
@@ -84,9 +88,11 @@ const strings = {
     retry: "Try again",
     noScores: "No scores for this game.",
     recentGames: "Recent games",
+    controls: "Controls",
     settingsTitle: "Theme controls",
     settingsDescription: "Choose the symbols shown in the navigation hints.",
     systemSettings: "Playnux settings",
+    exitBigPicture: "Exit Big Picture",
     profileLabel: "Player profile preview",
     trailerLabel: "Play trailer when opening the details",
     done: "Done",
@@ -140,6 +146,7 @@ const strings = {
     list: "Lista",
     grid: "Grade",
     bigPicture: "Big Picture",
+    libraryTab: "Biblioteca",
     allGames: "Todos os jogos",
     sortPlaytime: "Ordenar por horas jogadas",
     sortName: "Nome",
@@ -180,9 +187,11 @@ const strings = {
     retry: "Tentar novamente",
     noScores: "Sem pontuações para este jogo.",
     recentGames: "Jogos recentes",
+    controls: "Controles",
     settingsTitle: "Controles do tema",
     settingsDescription: "Escolha os símbolos exibidos nas dicas de navegação.",
     systemSettings: "Configurações do Playnux",
+    exitBigPicture: "Sair do Big Picture",
     profileLabel: "Prévia do perfil do jogador",
     trailerLabel: "Reproduzir trailer ao abrir os detalhes",
     done: "Concluído",
@@ -201,9 +210,32 @@ const strings = {
   },
 };
 
-const S = strings[interfaceLanguage];
+let S = strings[interfaceLanguage];
+
+// applyLanguage follows the host language. It answers true when the table
+// changed, so the caller re-renders the visible labels.
+function applyLanguage() {
+  const next = languageKey();
+  if (next === interfaceLanguage) return false;
+  interfaceLanguage = next;
+  locale = next === "pt" ? "pt-BR" : "en";
+  S = strings[next];
+  return true;
+}
 
 // Small DOM helpers shared by both screens.
+//
+// Artwork loading, initials, and display names live in the shared runtime;
+// theme code only chooses layout, lazy-loading, and visual fallbacks.
+const {
+  setArtwork,
+  loadArtwork,
+  artworkThumbnailURL,
+  initials,
+  displayName,
+  artworkURL: safeArtworkURL,
+} = window.PlaynuxTheme.data;
+
 const byId = (id) => document.getElementById(id);
 
 function element(tagName, className, textContent) {
@@ -213,43 +245,16 @@ function element(tagName, className, textContent) {
   return node;
 }
 
-// Artwork URLs come from the host. Quotes and newlines would break the CSS
-// `url()` value, so they are removed before the value reaches the stylesheet.
-function safeArtworkURL(value) {
-  return String(value || "").replace(/["\\\n\r]/g, "");
-}
-
-function setArtwork(node, source) {
-  node.style.backgroundImage = source ? `url("${safeArtworkURL(source)}")` : "none";
-}
-
-function initials(name) {
-  return String(name || "?")
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0])
-    .join("")
-    .toUpperCase();
-}
-
-// Host names sometimes arrive as `SomeGame_Title`. Split the words for display
-// without changing the stored name.
-function displayName(name) {
-  return String(name || "")
-    .replace(/([a-z\d])([A-Z])/g, "$1 $2")
-    .replace(/[_-]+/g, " ")
-    .trim();
-}
-
 // Number, date, and size formatting for the current locale.
-const number = (value, digits = 1) => new Intl.NumberFormat(locale, {
-  maximumFractionDigits: digits,
-  minimumFractionDigits: digits > 0 && value > 0 && value < 10 ? 1 : 0,
-}).format(value);
+//
+// The formatting rules live in the shared runtime; the theme only supplies the
+// words ("hours", "Never") that belong to its own vocabulary.
+const { formatNumber, formatHours, formatLastPlayed, formatRelease, formatSize } = window.PlaynuxTheme.data;
+
+const number = (value, digits = 1) => formatNumber(value, digits, locale);
 
 function hours(seconds) {
-  return `${number((Number(seconds) || 0) / 3600)} ${S.hours}`;
+  return formatHours(seconds, S.hours, locale);
 }
 
 function playCount(game) {
@@ -257,37 +262,32 @@ function playCount(game) {
 }
 
 function lastPlayed(value) {
-  const date = value ? new Date(value) : null;
-  if (!date || Number.isNaN(date.getTime())) return S.never;
-  const days = Math.floor((Date.now() - date.getTime()) / 86400000);
-  return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-Math.max(0, days), "day");
+  return formatLastPlayed(value, S.never, locale);
 }
 
 function releaseText(value) {
-  const date = value ? new Date(value) : null;
-  if (!date || Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" }).format(date);
+  return formatRelease(value, locale);
 }
 
 function sizeText(value) {
-  const bytes = Number(value) || 0;
-  if (!bytes) return "";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let unitIndex = 0;
-  let size = bytes;
-  while (size >= 1024 && unitIndex < units.length - 1) {
-    size /= 1024;
-    unitIndex++;
-  }
-  return `${number(size, unitIndex >= 3 ? 1 : 0)} ${units[unitIndex]}`;
+  return formatSize(value, locale);
 }
 
 // Sandbox-safe preferences.
 //
-// The theme runs in an isolated frame with no same-origin storage. sessionStorage
-// keeps a choice while the host keeps the frame alive; otherwise the value lasts
-// for the page session. README.md documents this limitation.
+// Small choices (view mode, controller glyphs, the trailer switch) are
+// persisted by the host through the runtime, so they survive closing the app.
+// The avatar is a data URL and too large for the host budget, so it stays in
+// sessionStorage and lasts for the frame's session.
 function readPreference(key, fallback) {
+  return theme ? theme.preferences.get(key, fallback) : fallback;
+}
+
+function writePreference(key, value) {
+  theme?.preferences.set(key, value);
+}
+
+function readSessionValue(key, fallback) {
   try {
     const value = sessionStorage.getItem(key);
     return value === null ? fallback : value;
@@ -296,7 +296,7 @@ function readPreference(key, fallback) {
   }
 }
 
-function writePreference(key, value) {
+function writeSessionValue(key, value) {
   try {
     sessionStorage.setItem(key, value);
   } catch {
@@ -318,13 +318,19 @@ const statusNode = byId("status");
 
 // Outbound half of the public theme bridge.
 //
-// The host validates every message again; this file only names the channel and
-// wraps postMessage so screens do not repeat the envelope.
-const bridgeChannel = "playnux:theme";
-const bridgeVersion = 1;
+// The runtime owns the channel, the version, and the ready handshake. This file
+// only names the actions the screens send, so a screen never repeats the
+// envelope.
+let theme = null; // assigned by bridge.js once the runtime connected.
 
 function sendToHost(type, payload = {}) {
-  window.parent.postMessage({ channel: bridgeChannel, version: bridgeVersion, type, ...payload }, "*");
+  if (!theme) return;
+  if (type === "action") {
+    const { action, gameId, ...extra } = payload;
+    theme.action(action, gameId, extra);
+    return;
+  }
+  if (type === "request") theme.requestPlugins(payload.gameId, payload.requestId);
 }
 
 function sendAction(action, gameId) {
@@ -338,80 +344,69 @@ function requestProperties() {
 }
 
 // Transient page chrome: the status line and the top-bar clock.
-let statusTimer = 0;
-let clockTimer = 0;
+const toast = window.PlaynuxTheme.ui.createToast({ root: statusNode });
 
 function notice(message) {
-  statusNode.textContent = message;
-  statusNode.classList.add("is-visible");
-  window.clearTimeout(statusTimer);
-  statusTimer = window.setTimeout(() => statusNode.classList.remove("is-visible"), 3200);
-}
-
-function clock() {
-  byId("clock").textContent = new Date().toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  toast.show(message);
 }
 
 function startClock() {
-  clock();
-  window.clearInterval(clockTimer);
-  clockTimer = window.setInterval(clock, 15000);
+  window.PlaynuxTheme.ui.startClock(byId("clock"));
 }
 
 // Library filtering and sorting shared by List, Grid, and Big Picture.
-function matchesFilter(game, filterName) {
-  switch (filterName) {
-    case "favorites": return Boolean(game.favorite);
-    case "recent": return Boolean(game.lastActivity) || playCount(game) > 0;
-    case "installed": return Boolean(game.installed);
-    case "other": return !/steam/i.test(game.source || "");
-    default: return true;
-  }
-}
+//
+// The rules (favorites, recent, installed, non-Steam) live in the shared
+// runtime; this file only binds them to the current library snapshot.
+const { matchesFilter: filterMatches, sortGames, filterGames: filterSnapshot } = window.PlaynuxTheme.data;
+
+const matchesFilter = (game, filterName) => filterMatches(game, filterName);
 
 function sortedGames(games, sortMode) {
-  const copy = games.slice();
-  if (sortMode === "name") copy.sort((left, right) => String(left.name).localeCompare(String(right.name), locale));
-  else if (sortMode === "last") copy.sort((left, right) => new Date(right.lastActivity || 0) - new Date(left.lastActivity || 0));
-  else copy.sort((left, right) => (Number(right.playtime) || 0) - (Number(left.playtime) || 0));
-  return copy;
+  return sortGames(games, sortMode, locale);
 }
 
 function filterGames(filterName, searchTerm) {
-  const needle = String(searchTerm || "").trim().toLowerCase();
-  return state.games.filter((game) => {
-    if (!matchesFilter(game, filterName)) return false;
-    return !needle || String(game.name).toLowerCase().includes(needle);
-  });
+  return filterSnapshot(state.games, { filter: filterName, query: searchTerm, locale });
 }
 
 // The primary game action shared by List and Big Picture.
+//
+// The rules live in the shared runtime; the labels belong to this theme.
+const {
+  primaryActionOf,
+  operationLabel: runtimeOperationLabel,
+  primaryLabel: runtimePrimaryLabel,
+  primaryDisabled: runtimePrimaryDisabled,
+} = window.PlaynuxTheme.data;
+
+const primaryLabels = () => ({
+  play: S.play,
+  install: S.install,
+  unavailable: S.unavailable,
+  launching: S.launching,
+  installing: S.installing,
+  uninstalling: S.uninstalling,
+});
+
 function primaryAction() {
   const game = selected();
   if (!game || state.busy) return;
-  const capabilities = game.capabilities || {};
-  if (capabilities.launch) sendAction("launch", game.id);
-  else if (capabilities.install) sendAction("install", game.id);
-  else notice(capabilities.launchReason || S.noticeUnavailable);
+  const action = primaryActionOf(game);
+  if (action) sendAction(action, game.id);
+  else notice(game.capabilities?.launchReason || S.noticeUnavailable);
 }
 
 function operationLabel(game) {
-  if (!game) return "";
-  if (game.operation === "launching") return S.launching;
-  if (game.operation === "installing") return S.installing;
-  if (game.operation === "uninstalling") return S.uninstalling;
-  return "";
+  return runtimeOperationLabel(game, primaryLabels());
 }
 
 function primaryLabel(game) {
-  const capabilities = game?.capabilities || {};
-  return operationLabel(game)
-    || (capabilities.launch ? S.play : capabilities.install ? S.install : S.unavailable);
+  return runtimePrimaryLabel(game, primaryLabels());
 }
 
 function primaryDisabled(game) {
-  const capabilities = game?.capabilities || {};
-  return state.busy || (!capabilities.launch && !capabilities.install);
+  return runtimePrimaryDisabled(game, state.busy);
 }
 
 // Application state and the reducer for host `state` messages.
@@ -430,10 +425,7 @@ let sort = "playtime";
 let plugin = { gameId: "", requestId: "", status: "idle", blocks: [], error: "" };
 let requestSequence = 0;
 let favoritePending = false;
-
-function applyThemeScale() {
-  document.documentElement.style.setProperty("--theme-scale", String(state.textScale));
-}
+let selectionCommitTimer = 0;
 
 function selected() {
   return state.games.find((game) => game.id === selectedId) || null;
@@ -447,7 +439,7 @@ function render() {
 }
 
 function renderSelection() {
-  if (state.surface === "big-picture") renderBigPicture(true);
+  if (state.surface === "big-picture") renderBigPictureSelection();
   else renderLibrarySelection();
 }
 
@@ -456,7 +448,13 @@ function selectGame(id) {
   selectedId = id;
   plugin = { gameId: "", requestId: "", status: "idle", blocks: [], error: "" };
   renderSelection();
-  requestPlugins(false, true);
+  window.clearTimeout(selectionCommitTimer);
+  selectionCommitTimer = window.setTimeout(() => {
+    selectionCommitTimer = 0;
+    if (selectedId !== id) return;
+    if (state.surface === "big-picture") renderBigPicture(true);
+    requestPlugins(false, true);
+  }, 50);
 }
 
 function setView(nextView) {
@@ -499,13 +497,13 @@ function applyState(data) {
   const previousSelected = selectedId;
   state.surface = data.surface === "big-picture" ? "big-picture" : "library";
   state.textScale = Number(data.textScale) || 1;
-  // Keep the host setting as the user's preference; the theme adds its larger
-  // default only to the normal Library list view.
-  applyThemeScale();
+  // The runtime applies `--theme-scale` from the same message; the theme adds
+  // its larger default only to the normal Library list view.
   const preferenceScale = state.surface === "library" ? state.textScale / 1.2 : state.textScale;
   document.documentElement.dataset.uiScale =
     preferenceScale >= 1.7 ? "large" : preferenceScale >= 1.2 ? "compact" : "normal";
   state.busy = Boolean(data.busy);
+  document.documentElement.toggleAttribute("data-reduced-motion", data.reducedMotion === true);
   state.games = Array.isArray(data.games) ? data.games : [];
   if (!state.games.some((game) => game.id === selectedId)) {
     selectedId = state.games[0]?.id ?? "";
@@ -550,6 +548,8 @@ function localize() {
 let readyOnly = false;
 let railSort = "name";
 const collapsedRailGroups = new Set();
+const railGameRows = new Map();
+let railArtworkObserver = null;
 
 function railGamesList() {
   const filtered = state.games.filter((game) => {
@@ -560,95 +560,107 @@ function railGamesList() {
   return sortedGames(filtered, railSort);
 }
 
+function thumbnailURL(sourceUrl, role) {
+  return artworkThumbnailURL(sourceUrl, role);
+}
+
+function loadImageArtwork(image, sourceUrl, role, onFailure) {
+  loadArtwork(image, sourceUrl, role, onFailure);
+}
+
+function setBackgroundArtwork(node, sourceUrl, role) {
+  const source = safeArtworkURL(sourceUrl);
+  if (node.dataset.artworkSource === source
+    && (node.dataset.thumbnailPending === "true" || node.style.backgroundImage)) return;
+  node.dataset.artworkSource = source;
+  delete node.dataset.thumbnailPending;
+  if (!source) {
+    setArtwork(node, "");
+    return;
+  }
+  const thumbnail = thumbnailURL(source, role);
+  if (thumbnail === source) {
+    setArtwork(node, source);
+    return;
+  }
+
+  // CSS backgrounds have no error event. Probe the optimized local file once,
+  // then let the browser reuse its HTTP cache for the visible background.
+  const probe = new Image();
+  probe.decoding = "async";
+  probe.fetchPriority = "high";
+  probe.onload = () => {
+    if (node.dataset.artworkSource !== source) return;
+    delete node.dataset.thumbnailPending;
+    setArtwork(node, thumbnail);
+  };
+  probe.onerror = () => {
+    if (node.dataset.artworkSource !== source) return;
+    delete node.dataset.thumbnailPending;
+    setArtwork(node, source);
+  };
+  node.dataset.thumbnailPending = "true";
+  probe.src = thumbnail;
+}
+
 function iconNode(game) {
   if (game.icon) {
     const image = element("img", "mini");
-    image.src = game.icon;
     image.alt = "";
-    image.loading = "lazy";
-    image.addEventListener("error", () => image.replaceWith(iconFallback(game.name)), { once: true });
+    image.decoding = "async";
+    image.fetchPriority = "low";
+    image.dataset.iconSource = game.icon;
+    observeRailIcon(image, game.icon, game.name);
     return image;
   }
   return iconFallback(game.name);
+}
+
+function observeRailIcon(image, source, name) {
+  if (typeof IntersectionObserver !== "function") {
+    loadRailIcon(image, source, name);
+    return;
+  }
+  if (!railArtworkObserver) {
+    railArtworkObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const target = entry.target;
+        railArtworkObserver.unobserve(target);
+        if (target.isConnected) loadRailIcon(target, target.dataset.iconSource, target.closest(".game")?.title || name);
+      }
+    }, { root: document.querySelector(".rail"), rootMargin: "180px 0px" });
+  }
+  railArtworkObserver.observe(image);
+}
+
+function loadRailIcon(image, source, name) {
+  if (!source || image.dataset.iconRequested === source) return;
+  image.dataset.iconRequested = source;
+  loadImageArtwork(image, source, "icon", () => {
+    if (!image.isConnected) return;
+    const fallback = iconFallback(name);
+    fallback.dataset.iconFallbackFor = source;
+    image.replaceWith(fallback);
+  });
 }
 
 function iconFallback(name) {
   return element("span", "mini mini-fallback", initials(name));
 }
 
-const trimmedLogoCache = new Map();
-
-function trimTransparentBounds(image) {
-  const w = image.naturalWidth || 0;
-  const h = image.naturalHeight || 0;
-  if (!w || !h) return null;
-  const scale = Math.min(1, 1024 / Math.max(w, h));
-  const cw = Math.max(1, Math.round(w * scale));
-  const ch = Math.max(1, Math.round(h * scale));
-  const canvas = document.createElement("canvas");
-  canvas.width = cw;
-  canvas.height = ch;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return null;
-  ctx.drawImage(image, 0, 0, cw, ch);
-  const { data } = ctx.getImageData(0, 0, cw, ch);
-
-  let minX = cw;
-  let minY = ch;
-  let maxX = -1;
-  let maxY = -1;
-  for (let y = 0; y < ch; y++) {
-    const row = y * cw * 4;
-    for (let x = 0; x < cw; x++) {
-      if (data[row + x * 4 + 3] > 12) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-    }
-  }
-  if (maxX < minX || maxY < minY) return null;
-  const tw = maxX - minX + 1;
-  const th = maxY - minY + 1;
-  if (tw === cw && th === ch) return null;
-
-  const out = document.createElement("canvas");
-  out.width = tw;
-  out.height = th;
-  out.getContext("2d")?.drawImage(canvas, minX, minY, tw, th, 0, 0, tw, th);
-  return out.toDataURL("image/png");
-}
-
-function applyTrimmedLogo(image, sourceUrl) {
-  if (!sourceUrl) return;
-  if (trimmedLogoCache.has(sourceUrl)) {
-    const cached = trimmedLogoCache.get(sourceUrl);
-    if (cached) image.src = cached;
-    return;
-  }
-  const probe = new Image();
-  probe.crossOrigin = "anonymous";
-  probe.addEventListener("load", () => {
-    let trimmed = null;
-    try {
-      trimmed = trimTransparentBounds(probe);
-    } catch {
-      trimmed = null;
-    }
-    trimmedLogoCache.set(sourceUrl, trimmed);
-    if (trimmed && image.isConnected) image.src = trimmed;
-  }, { once: true });
-  probe.src = sourceUrl;
-}
-
 function logoNode(game) {
   if (game.logo) {
     const image = element("img");
-    image.src = game.logo;
     image.alt = game.name;
-    image.loading = "lazy";
-    applyTrimmedLogo(image, game.logo);
+    // This image is in the visible hero; lazy-loading it makes the most
+    // prominent artwork wait behind off-screen covers in the library grid.
+    image.loading = "eager";
+    image.decoding = "async";
+    image.fetchPriority = "high";
+    loadImageArtwork(image, game.logo, "logo", () => {
+      if (image.isConnected) image.replaceWith(element("div", "logo-text", displayName(game.name).toUpperCase()));
+    });
     return image;
   }
   return element("div", "logo-text", displayName(game.name).toUpperCase());
@@ -665,7 +677,7 @@ function factsInto(node, pairs) {
 // Page chrome: the view switch, the search box, and the library count. It is
 // part of the library screen, not of the shared snapshot.
 function renderChrome() {
-  applyThemeScale();
+  // The shared runtime applies `--theme-scale` from the state message.
   document.body.classList.toggle("listmode", view === "list");
   document.body.classList.toggle("gridmode", view === "grid");
   byId("listBtn").classList.toggle("active", view === "list");
@@ -707,19 +719,44 @@ function buildRailGroups(games) {
   return groups;
 }
 
-function railGameButton(game) {
-  const button = element(
-    "button",
-    `game${game.id === selectedId ? " selected" : ""}${game.installed ? " is-installed" : " is-uninstalled"}`
-  );
-  button.type = "button";
-  button.dataset.gameId = game.id;
+function railGameButton(game, groupKey) {
+  const rowKey = `${groupKey}\0${game.id}`;
+  let button = railGameRows.get(rowKey);
+  if (!button) {
+    button = element("button", "game");
+    button.type = "button";
+    button.dataset.gameId = game.id;
+    button.addEventListener("click", () => {
+      selectGame(button.dataset.gameId);
+      if (view !== "list") setView("list");
+    });
+    railGameRows.set(rowKey, button);
+  }
+  button.className = `game${game.id === selectedId ? " selected" : ""}${game.installed ? " is-installed" : " is-uninstalled"}`;
   button.title = game.name;
-  button.append(iconNode(game), element("span", "game-name", game.name));
-  button.addEventListener("click", () => {
-    selectGame(game.id);
-    if (view !== "list") setView("list");
-  });
+  const currentIcon = button.querySelector(".mini");
+  const iconSource = game.icon || "";
+  if (iconSource) {
+    const sameLoadedOrPendingImage = currentIcon?.tagName === "IMG" && currentIcon.dataset.iconSource === iconSource;
+    const sameFailedImage = currentIcon?.dataset.iconFallbackFor === iconSource;
+    if (!sameLoadedOrPendingImage && !sameFailedImage) {
+      if (currentIcon) railArtworkObserver?.unobserve(currentIcon);
+      currentIcon?.replaceWith(iconNode(game));
+      if (!currentIcon) button.append(iconNode(game));
+    }
+  } else if (currentIcon?.tagName === "IMG") {
+    railArtworkObserver?.unobserve(currentIcon);
+    currentIcon.replaceWith(iconFallback(game.name));
+  } else if (currentIcon) {
+    currentIcon.textContent = initials(game.name);
+  } else {
+    button.append(iconFallback(game.name));
+  }
+  let name = button.querySelector(".game-name");
+  if (!name) {
+    name = element("span", "game-name", game.name);
+    button.append(name);
+  } else if (name.textContent !== game.name) name.textContent = game.name;
   return button;
 }
 
@@ -748,6 +785,7 @@ function renderRail() {
   const searching = Boolean(query.trim());
   const groups = buildRailGroups(games);
   const nodes = [];
+  const visibleRowKeys = new Set();
 
   for (const group of groups) {
     const collapsed = !searching && collapsedRailGroups.has(group.key);
@@ -768,7 +806,11 @@ function renderRail() {
 
     if (!collapsed) {
       const list = element("div", "rail-group-items");
-      for (const game of group.games) list.append(railGameButton(game));
+      for (const game of group.games) {
+        const key = `${group.key}\0${game.id}`;
+        visibleRowKeys.add(key);
+        list.append(railGameButton(game, group.key));
+      }
       nodes.push(list);
     }
   }
@@ -777,6 +819,13 @@ function renderRail() {
     nodes.push(element("p", "rail-empty", S.emptyFilter));
   }
 
+  for (const [key, button] of railGameRows) {
+    if (visibleRowKeys.has(key)) continue;
+    const image = button.querySelector(".mini");
+    if (image) railArtworkObserver?.unobserve(image);
+    button.remove();
+    railGameRows.delete(key);
+  }
   railGames.replaceChildren(...nodes);
 }
 
@@ -900,8 +949,7 @@ function renderHero(game) {
     return;
   }
   const art = game.background || game.cover;
-  const safeArt = art ? `url("${safeArtworkURL(art)}")` : "none";
-  hero.style.backgroundImage = safeArt;
+  setBackgroundArtwork(hero, art, "banner");
   updateHeroTint(game, art);
   byId("heroLogo").replaceChildren(logoNode(game));
 }
@@ -1108,7 +1156,7 @@ function renderList() {
     return;
   }
 
-  setArtwork(byId("detailCover"), game.cover || game.background);
+  setBackgroundArtwork(byId("detailCover"), game.cover || game.background, "cover");
   byId("description").textContent = game.description || "";
   factsInto(byId("facts"), [
     [S.developer, (game.developers || []).join(", ")],
@@ -1151,14 +1199,63 @@ function renderLibrarySelection() {
   document.querySelectorAll(".tile").forEach((button) => {
     button.classList.toggle("selected", button.dataset.gameId === selectedId);
   });
+  scheduleLibrarySelectionDetails();
+}
+
+let librarySelectionTimer = 0;
+function scheduleLibrarySelectionDetails() {
+  window.clearTimeout(librarySelectionTimer);
+  const id = selectedId;
+  librarySelectionTimer = window.setTimeout(() => {
+    librarySelectionTimer = 0;
+    if (selectedId === id) renderLibrarySelectionDetails();
+  }, 50);
+}
+
+function renderLibrarySelectionDetails() {
   renderList();
+}
+
+let gridArtworkObserver = null;
+
+function observeGridArtwork(image, sourceUrl) {
+  if (typeof IntersectionObserver !== "function") {
+    loadImageArtwork(image, sourceUrl, "cover", () => image.remove());
+    return;
+  }
+  image.dataset.artworkSource = sourceUrl;
+  if (!gridArtworkObserver) {
+    gridArtworkObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const target = entry.target;
+        const source = target.dataset.artworkSource;
+        gridArtworkObserver.unobserve(target);
+        delete target.dataset.artworkSource;
+        if (source && target.isConnected) {
+          target.fetchPriority = target.closest(".tile")?.classList.contains("selected") ? "high" : "low";
+          loadImageArtwork(target, source, "cover", () => {
+            const poster = target.parentElement;
+            if (!poster?.isConnected) return;
+            poster.classList.add("poster-fallback");
+            poster.textContent = initials(target.closest(".tile")?.title);
+          });
+        }
+      }
+    }, { rootMargin: "720px 0px" });
+  }
+  gridArtworkObserver.observe(image);
 }
 
 function renderGrid() {
   const games = sortedGames(filterGames(filter, query), sort);
   byId("gridTitle").textContent = S.allGames;
   byId("gridCount").textContent = `(${games.length}/${state.games.length})`;
-  grid.querySelectorAll(".tile, .grid-empty").forEach((tile) => tile.remove());
+  grid.querySelectorAll(".tile, .grid-empty").forEach((tile) => {
+    const image = tile.querySelector(".poster-image");
+    if (image) gridArtworkObserver?.unobserve(image);
+    tile.remove();
+  });
   if (!games.length) {
     const empty = element("p", "plugin-note grid-empty", S.emptyFilter);
     empty.style.gridColumn = "1/-1";
@@ -1171,8 +1268,15 @@ function renderGrid() {
     tile.dataset.gameId = game.id;
     tile.title = game.name;
     const poster = element("div", "poster");
-    if (game.cover || game.background) setArtwork(poster, game.cover || game.background);
-    else {
+    if (game.cover || game.background) {
+      const image = element("img", "poster-image");
+      image.alt = "";
+      image.loading = "eager";
+      image.decoding = "async";
+      image.draggable = false;
+      poster.append(image);
+      observeGridArtwork(image, game.cover || game.background);
+    } else {
       poster.classList.add("poster-fallback");
       poster.textContent = initials(game.name);
     }
@@ -1332,7 +1436,8 @@ byId("gridSort").addEventListener("change", (event) => {
 // Big Picture own view state and host-surface lifecycle.
 //
 // The bridge's `surface` field tells the theme when the host is showing the
-// library or Big Picture. Everything below is local to this screen.
+// library or Big Picture. Everything below is local to this screen, except the
+// settings drawer, which the shared runtime draws from the rows declared here.
 const CONTROLLER_PREFERENCE_KEY = "playnux:steam-theme-controller";
 const TRAILER_PREFERENCE_KEY = "playnux:steam-theme-trailers";
 const AVATAR_PREFERENCE_KEY = "playnux:steam-theme-avatar";
@@ -1343,41 +1448,331 @@ let bigPictureQuery = "";
 const bigPictureSelectionByFilter = { all: "", installed: "", favorites: "", other: "" };
 let controller = readPreference(CONTROLLER_PREFERENCE_KEY, "xbox");
 let trailersEnabled = readPreference(TRAILER_PREFERENCE_KEY, "on") !== "off";
-let avatarImage = readPreference(AVATAR_PREFERENCE_KEY, "");
+// The avatar is a data URL: too large for the host budget, so it lasts for the
+// frame's session only.
+let avatarImage = readSessionValue(AVATAR_PREFERENCE_KEY, "");
 let backdropSource = "";
 let backdropTimer = 0;
-let shownGameId = "";
+let backdropLoadTimer = 0;
+let backdropSequence = 0;
+let trailerTimer = 0;
+let trailerEpoch = 0;
+let trailerMedia = null;
+let trailerScheduledGameId = "";
+let trailerMessageHandler = null;
+
+function stopBigPictureTrailer(preserveSelection = false) {
+  window.clearTimeout(trailerTimer);
+  trailerTimer = 0;
+  trailerEpoch++;
+  if (!preserveSelection) trailerScheduledGameId = "";
+  if (trailerMessageHandler) window.removeEventListener("message", trailerMessageHandler);
+  trailerMessageHandler = null;
+  trailerMedia?.pause?.();
+  if (trailerMedia instanceof HTMLVideoElement) {
+    trailerMedia.removeAttribute("src");
+    trailerMedia.replaceChildren();
+    trailerMedia.load();
+  }
+  trailerMedia?.remove();
+  trailerMedia = null;
+  bigPictureRoot.classList.remove("trailer-playing");
+}
+
+function bigPictureTrailerAllowed() {
+  return trailersEnabled && bigPictureRoot.classList.contains("open")
+    && bigPictureMode === "home" && state.surface === "big-picture"
+    && !document.hidden && !document.documentElement.hasAttribute("data-deep-sleep")
+    && byId("bpSearchOverlay").hidden && !settingsIsOpen();
+}
+
+function syncBigPictureTrailer(game) {
+  const id = game?.id || "";
+  if (!bigPictureTrailerAllowed() || !id) {
+    stopBigPictureTrailer();
+    return;
+  }
+  if (trailerScheduledGameId === id) return;
+  stopBigPictureTrailer();
+  trailerScheduledGameId = id;
+  const epoch = trailerEpoch;
+  trailerTimer = window.setTimeout(() => {
+    trailerTimer = 0;
+    if (epoch !== trailerEpoch || !bigPictureTrailerAllowed() || selectedId !== id) return;
+    void loadBigPictureTrailer(game, epoch);
+  }, 3000);
+}
+
+function validDirectTrailer(url) {
+  try {
+    const parsed = new URL(url);
+    return ["http:", "https:"].includes(parsed.protocol)
+      && (parsed.protocol === "https:" || parsed.hostname === "127.0.0.1")
+      && !parsed.username && !parsed.password
+      && /\.(mp4|webm|ogv|m3u8)$/i.test(parsed.pathname) ? parsed.href : "";
+  } catch { return ""; }
+}
+
+async function loadBigPictureTrailer(game, epoch) {
+  const id = game.id;
+  let sources = [];
+  let youtubeUrl = "";
+  try {
+    const result = await theme.getTrailerSources(id, false);
+    sources = result.sources;
+    youtubeUrl = result.youtubeUrl;
+  } catch { /* unavailable trailer is not an error in the library */ }
+  if (epoch !== trailerEpoch || selectedId !== id || !bigPictureTrailerAllowed()) return;
+  const direct = validDirectTrailer(game.trailerUrl || "");
+  // When the title has a YouTube trailer, use the host's validated local
+  // player wrapper. Provider URLs can point at an audio-only rendition or a
+  // playlist unsupported by the embedded browser, which looks like a black
+  // video while still starting audio.
+  const source = youtubeUrl ? "" : (sources.find(validDirectTrailer) || direct);
+  if (source) {
+    const video = document.createElement("video");
+    video.className = "bp-trailer-media";
+    video.dataset.gameId = id;
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.preload = "none";
+    video.src = source;
+    const unavailable = () => stopBigPictureTrailer(true);
+    video.addEventListener("error", unavailable, { once: true });
+    video.addEventListener("playing", () => {
+      if (trailerMedia === video) bigPictureRoot.classList.add("trailer-playing");
+    }, { once: true });
+    trailerMedia = video;
+    bigPictureRoot.prepend(video);
+    try { await video.play(); } catch {
+      // Muted playback is the most permissive autoplay mode. Failure is quiet.
+      video.muted = true;
+      try { await video.play(); } catch { stopBigPictureTrailer(true); }
+    }
+    return;
+  }
+  // YouTube is served by the host's strictly validated loopback wrapper. The
+  // child iframe needs scripts for the wrapper and same-origin for its own
+  // local API bridge; the enclosing theme iframe remains sandbox="allow-scripts".
+  if (!youtubeUrl || !/^http:\/\/127\.0\.0\.1:\d+\/trailer\?v=[\w-]{11}$/.test(youtubeUrl)) return;
+  const frame = document.createElement("iframe");
+  frame.className = "bp-trailer-media";
+  frame.dataset.gameId = id;
+  frame.title = "Trailer";
+  frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
+  frame.setAttribute("allow", "autoplay; encrypted-media");
+  frame.tabIndex = -1;
+  trailerMessageHandler = (event) => {
+    if (event.source !== frame.contentWindow || trailerMedia !== frame) return;
+    if (event.data === "playnux-trailer-playing") bigPictureRoot.classList.add("trailer-playing");
+    if (event.data === "playnux-trailer-error") stopBigPictureTrailer(true);
+  };
+  window.addEventListener("message", trailerMessageHandler);
+  trailerMedia = frame;
+  bigPictureRoot.prepend(frame);
+  frame.src = youtubeUrl;
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || document.documentElement.hasAttribute("data-deep-sleep")) stopBigPictureTrailer();
+  else syncBigPictureTrailer(selected());
+});
+document.addEventListener("playnux:media-visibility", () => {
+  if (document.documentElement.hasAttribute("data-deep-sleep")) stopBigPictureTrailer();
+  else syncBigPictureTrailer(selected());
+});
+
+// Icons are theme presentation; the runtime places them in the row.
+const rowIcons = {
+  controller: '<path d="M6.5 8h11l3 4v5h-4l-2-2h-5l-2 2h-4v-5l3-4Z"/><path d="M8 11v4m-2-2h4m6-1h.01M18 14h.01"/>',
+  trailer: '<path d="M4 6h16v12H4z"/><path d="m10 9 5 3-5 3V9Z"/>',
+  system: '<path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="4"/>',
+  exit: '<path d="M12 3v9m-5.2-6a8 8 0 1 0 10.4 0"/>',
+};
+
+// The runtime re-reads the rows on every open, so the values here are always
+// the current ones instead of a stale copy.
+function settingsRows() {
+  return [
+    {
+      type: "segmented",
+      label: S.controls,
+      icon: rowIcons.controller,
+      value: controller,
+      choices: [
+        { value: "xbox", label: "Xbox", note: "A · B · X · Y" },
+        { value: "playstation", label: "PlayStation", note: "× · ○ · □ · △" },
+      ],
+      onChange(next) {
+        controller = next === "playstation" ? "playstation" : "xbox";
+        writePreference(CONTROLLER_PREFERENCE_KEY, controller);
+        updateHint();
+        updateKeyboardControllerHints();
+      },
+    },
+    {
+      type: "toggle",
+      label: S.trailerLabel,
+      icon: rowIcons.trailer,
+      value: trailersEnabled,
+      onChange(next) {
+        trailersEnabled = Boolean(next);
+        writePreference(TRAILER_PREFERENCE_KEY, trailersEnabled ? "on" : "off");
+        applyTrailerSetting();
+      },
+    },
+    {
+      type: "action",
+      label: S.systemSettings,
+      icon: rowIcons.system,
+      onClick: () => sendToHost("action", { action: "settings" }),
+    },
+    {
+      type: "action",
+      label: S.exitBigPicture,
+      icon: rowIcons.exit,
+      onClick: () => sendToHost("action", { action: "exitBigPicture" }),
+    },
+  ];
+}
+
+const settingsPanel = window.PlaynuxTheme.settings.createSettings({
+  root: byId("bpSettings"),
+  // No header: this drawer starts straight at the rows, as it always has.
+  // The theme keeps its own class names, so big-picture.css styles the rows it
+  // has always styled.
+  classes: {
+    panel: "settings-panel",
+    list: "settings-list",
+    header: "settings-head",
+    group: "settings-group",
+    row: "settings-row",
+    icon: "",
+    label: "",
+    value: "",
+    chevron: "settings-chevron",
+    choices: "controller-options",
+    switch: "switch-track",
+  },
+  rows: settingsRows,
+  onClose: () => {
+    byId("bpSettingsBtn").focus({ preventScroll: true });
+    syncBigPictureTrailer(selected());
+  },
+});
 
 // Big Picture crossfades its backdrop instead of swapping the image instantly.
 // A second layer fades in while the base one fades out; when the fade ends the
 // base takes the new art and the temporary layer is reset without animation.
 function setBigPictureArt(source) {
+  const next = source ? safeArtworkURL(source) : "";
+  if (next === backdropSource) return;
+  const sequence = ++backdropSequence;
+  window.clearTimeout(backdropLoadTimer);
+  window.clearTimeout(backdropTimer);
+  backdropSource = next;
+  settleBigPictureBackdrop();
   const base = byId("bpbg");
   const layer = byId("bpbgNext");
-  const next = source || "";
-  if (next === backdropSource) return;
-  backdropSource = next;
-  window.clearTimeout(backdropTimer);
-  if (!next || !bigPictureRoot.classList.contains("open")) {
-    base.style.opacity = "";
-    layer.style.transition = "none";
-    layer.classList.remove("show");
-    void layer.offsetWidth;
-    layer.style.transition = "";
-    setArtwork(base, next);
+  if (!next) {
+    setBackgroundArtwork(base, "", "banner");
+    layer.style.backgroundImage = "none";
+    layer.dataset.artworkSource = "";
     return;
   }
-  setArtwork(layer, next);
-  base.style.opacity = "0";
-  layer.classList.add("show");
-  backdropTimer = window.setTimeout(() => {
-    setArtwork(base, next);
+  if (!bigPictureRoot.classList.contains("open")) {
+    setBackgroundArtwork(base, next, "banner");
+    return;
+  }
+  // Selection rendering is already coalesced after 50ms of idle input. Decode
+  // its artwork now, leaving the current frame visible until it is ready.
+  backdropLoadTimer = window.setTimeout(() => void renderBigPictureBackdrop(next, sequence), 0);
+}
+
+function settleBigPictureBackdrop() {
+  const base = byId("bpbg");
+  const layer = byId("bpbgNext");
+  if (layer.classList.contains("show") && layer.style.backgroundImage) {
+    base.style.transition = "none";
+    base.style.backgroundImage = layer.style.backgroundImage;
+    base.dataset.artworkSource = layer.dataset.artworkSource || "";
     base.style.opacity = "";
-    layer.style.transition = "none";
-    layer.classList.remove("show");
-    void layer.offsetWidth;
-    layer.style.transition = "";
-  }, 520);
+    void base.offsetWidth;
+    base.style.transition = "";
+  }
+  base.style.opacity = "";
+  layer.style.transition = "none";
+  layer.classList.remove("show");
+  void layer.offsetWidth;
+  layer.style.transition = "";
+}
+
+async function decodedBackdropURL(source) {
+  const safe = safeArtworkURL(source);
+  const candidates = [...new Set([thumbnailURL(safe, "banner"), safe].filter(Boolean))];
+  for (const url of candidates) {
+    try {
+      let image = preloadedArtwork.get(url);
+      if (!image) {
+        image = new Image();
+        image.decoding = "async";
+        image.fetchPriority = "high";
+        preloadedArtwork.set(url, image);
+        while (preloadedArtwork.size > 5) preloadedArtwork.delete(preloadedArtwork.keys().next().value);
+        image.src = url;
+      }
+      if (!image.complete) {
+        await new Promise((resolve, reject) => {
+          image.addEventListener("load", resolve, { once: true });
+          image.addEventListener("error", reject, { once: true });
+          if (image.complete) image.naturalWidth ? resolve() : reject(new Error("Artwork failed to load"));
+        });
+      }
+      if (!image.naturalWidth) continue;
+      try { await image.decode?.(); } catch { /* loaded images remain usable */ }
+      return url;
+    } catch { /* retry original artwork when its thumbnail is missing */ }
+  }
+  return "";
+}
+
+async function renderBigPictureBackdrop(next, sequence) {
+  const base = byId("bpbg");
+  const layer = byId("bpbgNext");
+  const url = await decodedBackdropURL(next);
+  if (sequence !== backdropSequence || next !== backdropSource) return;
+  if (!url || !bigPictureRoot.classList.contains("open")) {
+    setBackgroundArtwork(base, next, "banner");
+    return;
+  }
+  if (document.documentElement.hasAttribute("data-reduced-motion")) {
+    setArtwork(base, url);
+    base.dataset.artworkSource = next;
+    return;
+  }
+  setArtwork(layer, url);
+  layer.dataset.artworkSource = next;
+  requestAnimationFrame(() => {
+    if (sequence !== backdropSequence || next !== backdropSource) return;
+    base.style.opacity = "0";
+    layer.classList.add("show");
+    backdropTimer = window.setTimeout(() => {
+      if (sequence !== backdropSequence || next !== backdropSource) return;
+      base.style.transition = "none";
+      base.style.backgroundImage = layer.style.backgroundImage;
+      base.dataset.artworkSource = next;
+      base.style.opacity = "";
+      void base.offsetWidth;
+      base.style.transition = "";
+      layer.style.transition = "none";
+      layer.classList.remove("show");
+      void layer.offsetWidth;
+      layer.style.transition = "";
+      layer.style.backgroundImage = "none";
+      layer.dataset.artworkSource = "";
+    }, 220);
+  });
 }
 
 function openBigPicture(mode, reset) {
@@ -1387,7 +1782,7 @@ function openBigPicture(mode, reset) {
   if (reset) {
     bigPictureHome.scrollTop = 0;
     bigPictureRoot.classList.remove("trailer-playing");
-    bigPictureSettings.classList.remove("open");
+    settingsPanel.close();
     byId("bpSearchOverlay").hidden = true;
   }
   byId("homeTab").classList.toggle("active", bigPictureMode === "home");
@@ -1400,9 +1795,14 @@ function openBigPicture(mode, reset) {
 }
 
 function closeBigPicture() {
+  stopBigPictureTrailer();
+  ++backdropSequence;
+  window.clearTimeout(backdropLoadTimer);
+  window.clearTimeout(backdropTimer);
+  backdropSource = "";
+  settleBigPictureBackdrop();
   bigPictureRoot.classList.remove("open");
-  bigPictureRoot.classList.remove("trailer-playing");
-  bigPictureSettings.classList.remove("open");
+  settingsPanel.close();
 }
 
 // Both tabs render through here, so the Y button, the tabs, and the keyboard
@@ -1412,20 +1812,17 @@ function toggleBigPictureView() {
 }
 
 function openSettings() {
-  if (bigPictureSettings.classList.contains("open")) return;
-  updateSettingsSelection();
-  bigPictureSettings.classList.add("open");
-  requestAnimationFrame(() => {
-    const control = byId("controllerMenuBtn");
-    control.focus({ preventScroll: true });
-    control.scrollIntoView({ block: "nearest", inline: "nearest" });
-  });
+  stopBigPictureTrailer();
+  settingsPanel.open();
 }
 
 function closeSettings() {
-  if (!bigPictureSettings.classList.contains("open")) return;
-  bigPictureSettings.classList.remove("open");
-  byId("bpSettingsBtn").focus({ preventScroll: true });
+  settingsPanel.close();
+  syncBigPictureTrailer(selected());
+}
+
+function settingsIsOpen() {
+  return settingsPanel.isOpen();
 }
 
 function syncSurface() {
@@ -1477,12 +1874,29 @@ function changeBigPictureFilter(nextFilter) {
   openBigPicture("grid", true);
 }
 
-function updateSettingsSelection() {
-  document.querySelectorAll("[data-controller]").forEach((button) => {
-    button.classList.toggle("selected", button.dataset.controller === controller);
-  });
-  byId("controllerCurrent").textContent = controller === "playstation" ? "PlayStation" : "Xbox";
-  byId("trailerToggle").checked = trailersEnabled;
+// applyStoredPreferences pulls the host values once the runtime connected. It
+// answers true when something changed and a repaint is needed.
+function applyStoredPreferences() {
+  let changed = false;
+  const nextView = readPreference(VIEW_PREFERENCE_KEY, view);
+  if (nextView !== view) {
+    view = nextView === "grid" ? "grid" : "list";
+    changed = true;
+  }
+  const nextController = readPreference(CONTROLLER_PREFERENCE_KEY, controller);
+  if (nextController !== controller) {
+    controller = nextController === "playstation" ? "playstation" : "xbox";
+    window.PlaynuxTheme.glyphs.setScheme(controller);
+    updateHint();
+    changed = true;
+  }
+  const nextTrailers = readPreference(TRAILER_PREFERENCE_KEY, trailersEnabled ? "on" : "off") !== "off";
+  if (nextTrailers !== trailersEnabled) {
+    trailersEnabled = nextTrailers;
+    applyTrailerSetting();
+    changed = true;
+  }
+  return changed;
 }
 
 function applyAvatarImage() {
@@ -1493,116 +1907,75 @@ function applyAvatarImage() {
 
 function applyTrailerSetting() {
   bigPictureRoot.classList.toggle("trailer-off", !trailersEnabled);
-  if (!trailersEnabled) bigPictureRoot.classList.remove("trailer-playing");
+  if (!trailersEnabled) stopBigPictureTrailer();
 }
 
-// Controller hints. The glyphs are theme presentation; the theme's own
-// controller.js owns the mapping. Switching the panel only changes these
-// symbols and labels.
-function padSvg(kind) {
-  const wrapper = document.createElement("span");
-  const svgs = {
-    xb_a: '<svg class="pad-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="var(--steam-color-pad-face)" stroke="var(--steam-color-xbox-a)" stroke-width="1.8"/><path d="M8.5 16.5L12 7.5l3.5 9M9.7 13.8h4.6" fill="none" stroke="var(--steam-color-xbox-a)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    xb_b: '<svg class="pad-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="var(--steam-color-pad-face)" stroke="var(--steam-color-xbox-b)" stroke-width="1.8"/><path d="M9.5 7.5h3.2a2.2 2.2 0 0 1 0 4.4H9.5zm0 4.4h3.5a2.3 2.3 0 0 1 0 4.6H9.5z" fill="none" stroke="var(--steam-color-xbox-b)" stroke-width="1.8" stroke-linejoin="round"/></svg>',
-    xb_x: '<svg class="pad-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="var(--steam-color-pad-face)" stroke="var(--steam-color-xbox-x)" stroke-width="1.8"/><path d="M8.8 8.5l6.4 7M15.2 8.5l-6.4 7" fill="none" stroke="var(--steam-color-xbox-x)" stroke-width="2" stroke-linecap="round"/></svg>',
-    xb_y: '<svg class="pad-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="var(--steam-color-pad-face)" stroke="var(--steam-color-xbox-y)" stroke-width="1.8"/><path d="M9 8.2l3 4 3-4M12 12.2v4.4" fill="none" stroke="var(--steam-color-xbox-y)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    ps_triangle: '<svg class="pad-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="var(--steam-color-pad-face)" stroke="var(--steam-color-ps-triangle)" stroke-width="1.8"/><path d="M12 7.2l4.6 8.6H7.4z" fill="none" stroke="var(--steam-color-ps-triangle)" stroke-width="1.9" stroke-linejoin="round"/></svg>',
-    ps_x: '<svg class="pad-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="var(--steam-color-pad-face)" stroke="var(--steam-color-ps-x)" stroke-width="1.8"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" fill="none" stroke="var(--steam-color-ps-x)" stroke-width="2" stroke-linecap="round"/></svg>',
-    ps_o: '<svg class="pad-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="var(--steam-color-pad-face)" stroke="var(--steam-color-ps-o)" stroke-width="1.8"/><circle cx="12" cy="12" r="4.2" fill="none" stroke="var(--steam-color-ps-o)" stroke-width="2"/></svg>',
-    ps_sq: '<svg class="pad-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="var(--steam-color-pad-face)" stroke="var(--steam-color-ps-square)" stroke-width="1.8"/><rect x="8.2" y="8.2" width="7.6" height="7.6" rx="1" fill="none" stroke="var(--steam-color-ps-square)" stroke-width="1.9"/></svg>',
-  };
-  wrapper.innerHTML = svgs[kind] || "";
-  return wrapper.firstChild;
-}
-
-function shoulderSvg(side) {
-  const left = side === "left";
-  const xbox = controller !== "playstation";
-  const label = xbox ? (left ? "LB" : "RB") : (left ? "L1" : "R1");
-  const color = xbox
-    ? "var(--steam-color-accent)"
-    : "var(--steam-color-ps-x)";
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("class", "pad-shoulder-svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", label);
-  svg.innerHTML = `<rect x="1" y="1" width="22" height="22" rx="5" fill="#f4f5f6"/><text x="12" y="15" text-anchor="middle" fill="#10171e" font-size="8.5" font-weight="700" font-family="sans-serif">${label}</text>`;
-  return svg;
-}
-
-function updateShoulderHints() {
-  byId("homeShoulderHint").replaceChildren(shoulderSvg("left"));
-  byId("libraryShoulderHint").replaceChildren(shoulderSvg("right"));
-  byId("filterLeftShoulderHint").replaceChildren(shoulderSvg("left"));
-  byId("filterRightShoulderHint").replaceChildren(shoulderSvg("right"));
-}
-
-function updateKeyboardControllerHints() {
-  document.querySelectorAll("[data-controller-icon]").forEach((node) => {
-    const kind = node.dataset.controllerIcon;
-    if (kind === "keyboard") {
-      node.innerHTML = '<svg class="bp-keyboard-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM6 9h1m3 0h1m3 0h1m3 0h1M6 12h1m3 0h1m3 0h1m3 0h1M8 15h8"/></svg>';
-      return;
-    }
-    const ps = controller === "playstation";
-    const icon = kind === "y"
-      ? (ps ? "ps_triangle" : "xb_y")
-      : kind === "b" ? (ps ? "ps_o" : "xb_b")
-        : (ps ? "ps_sq" : "xb_x");
-    node.replaceChildren(padSvg(icon));
-  });
-  document.querySelectorAll("[data-hint-type]").forEach((node) => {
-    const type = node.dataset.hintType;
-    node.textContent = controller === "playstation"
-      ? ({ leftTrigger: "L2", leftStick: "L3", rightTrigger: "R2" }[type] || "")
-      : ({ leftTrigger: "LT", leftStick: "LS", rightTrigger: "RT" }[type] || "");
-  });
-}
-
+// Controller hints.
+//
+// The runtime draws the glyphs for the current scheme; this file only says
+// which buttons the footer advertises and which slots hold the shoulder
+// symbols. Switching the scheme changes the drawing, never the meaning.
 function updateHint() {
+  const glyphs = window.PlaynuxTheme.glyphs;
+  glyphs.setScheme(controller);
   // Four hints keep the footer on one row. Menu and Options open the same
   // settings panel, so only Options is listed.
-  const keys = controller === "playstation"
-    ? [["ps_triangle", S.views], ["ps_x", S.select], ["ps_o", S.back], ["ps_sq", S.options]]
-    : [["xb_y", S.views], ["xb_a", S.select], ["xb_b", S.back], ["xb_x", S.options]];
-  byId("bpHint").replaceChildren(...keys.map(([kind, label]) => {
-    const item = element("span");
-    item.append(padSvg(kind), document.createTextNode(` ${label}`));
-    return item;
-  }));
-  updateShoulderHints();
-  updateKeyboardControllerHints();
+  glyphs.render(byId("bpHint"), [
+    { button: "view", label: S.views },
+    { button: "accept", label: S.select },
+    { button: "back", label: S.back },
+    { button: "options", label: S.options },
+  ]);
+  byId("homeShoulderHint").replaceChildren(glyphs.shoulderIcon("left"));
+  byId("libraryShoulderHint").replaceChildren(glyphs.shoulderIcon("right"));
+  byId("filterLeftShoulderHint").replaceChildren(glyphs.shoulderIcon("left"));
+  byId("filterRightShoulderHint").replaceChildren(glyphs.shoulderIcon("right"));
+}
+
+// The on-screen keyboard inserts its own hint placeholders; filling the
+// document keeps them in sync after the scheme changes.
+function updateKeyboardControllerHints() {
+  window.PlaynuxTheme.glyphs.fill(document);
 }
 
 // Recent shelf, library grid, and selected-game summary for Big Picture.
 const recentCards = new Map();
 const preloadedArtwork = new Map();
+let bigPictureGridArtworkObserver = null;
 let previousShelfSelectionId = "";
 let shelfScrollFrame = 0;
-let shelfScrollSequence = 0;
+let shelfScrollTarget = 0;
+let shelfScrollLastFrame = 0;
 
 function animateShelfScroll(target) {
-  cancelAnimationFrame(shelfScrollFrame);
-  const sequence = ++shelfScrollSequence;
-  const start = recentRow.scrollLeft;
   const max = Math.max(0, recentRow.scrollWidth - recentRow.clientWidth);
   const end = Math.max(0, Math.min(max, target));
-  const distance = end - start;
-  if (Math.abs(distance) < 1) return;
-  const began = performance.now();
-  const duration = 180;
+  if (document.documentElement.hasAttribute("data-reduced-motion")) {
+    cancelAnimationFrame(shelfScrollFrame);
+    shelfScrollFrame = 0;
+    recentRow.scrollLeft = end;
+    return;
+  }
+  shelfScrollTarget = end;
+  if (shelfScrollFrame) return;
+  shelfScrollLastFrame = performance.now();
   const tick = (now) => {
-    if (sequence !== shelfScrollSequence) return;
-    const progress = Math.min(1, (now - began) / duration);
-    const eased = 1 - (1 - progress) ** 3;
-    recentRow.scrollLeft = start + distance * eased;
-    if (progress < 1) shelfScrollFrame = requestAnimationFrame(tick);
+    const elapsed = Math.max(1, now - shelfScrollLastFrame);
+    shelfScrollLastFrame = now;
+    const progress = 1 - Math.exp(-elapsed / 60);
+    const remaining = shelfScrollTarget - recentRow.scrollLeft;
+    if (Math.abs(remaining) < .7) {
+      recentRow.scrollLeft = shelfScrollTarget;
+      shelfScrollFrame = 0;
+      return;
+    }
+    recentRow.scrollLeft += remaining * progress;
+    shelfScrollFrame = requestAnimationFrame(tick);
   };
   shelfScrollFrame = requestAnimationFrame(tick);
 }
 
-function preloadUpcomingArtwork(games, selectedGameId, radius = 4) {
+function preloadUpcomingArtwork(games, selectedGameId, radius = 2) {
   const index = games.findIndex((game) => game.id === selectedGameId);
   if (index < 0) return;
   const upcoming = [games[index]];
@@ -1611,8 +1984,8 @@ function preloadUpcomingArtwork(games, selectedGameId, radius = 4) {
     if (games[index - distance]) upcoming.push(games[index - distance]);
   }
   for (const game of upcoming) {
-    const urls = [game.cover || game.background];
-    if (game.id === selectedGameId && game.background && game.background !== game.cover) urls.push(game.background);
+    const source = game.background || game.cover;
+    const urls = [thumbnailURL(source, game.background ? "banner" : "cover")];
     for (const url of urls) {
       if (!url || preloadedArtwork.has(url)) continue;
       const image = new Image();
@@ -1621,15 +1994,14 @@ function preloadUpcomingArtwork(games, selectedGameId, radius = 4) {
       image.src = url;
       image.decode?.().catch(() => {});
       preloadedArtwork.set(url, image);
-      while (preloadedArtwork.size > 64) preloadedArtwork.delete(preloadedArtwork.keys().next().value);
+      while (preloadedArtwork.size > 5) preloadedArtwork.delete(preloadedArtwork.keys().next().value);
     }
   }
 }
 
 function recentGames() {
-  const played = state.games.filter((game) => Boolean(game.lastActivity) || playCount(game) > 0);
-  const source = played.length ? played : state.games;
-  return sortedGames(source, "last").slice(0, 10);
+  const played = state.games.filter((game) => Boolean(game.lastActivity) || playCount(game) > 0 || game.playtime > 0);
+  return sortedGames(played, "last").slice(0, 10);
 }
 
 function gridFilterGames() {
@@ -1656,7 +2028,7 @@ function recentCard(game, isSelected) {
   const art = isSelected ? (game.background || game.cover || "") : (game.cover || game.background || "");
   if (card.dataset.art !== art) {
     card.dataset.art = art;
-    if (art) setArtwork(card, art);
+    if (art) setBackgroundArtwork(card, art, isSelected ? "banner" : "cover");
     else card.style.backgroundImage = "none";
   }
   const logo = card.querySelector(".recent-logo");
@@ -1665,11 +2037,22 @@ function recentCard(game, isSelected) {
   const showLogo = isSelected && game.logo && game.logo !== game.background && game.logo !== game.cover;
   if (showLogo) {
     if (logo) {
-      if (logo.getAttribute("src") !== game.logo) logo.src = game.logo;
+      if (logo.dataset.source !== game.logo) {
+        logo.dataset.source = game.logo;
+        loadImageArtwork(logo, game.logo, "logo", () => {
+          if (logo.isConnected) logo.replaceWith(element("div", "recent-logo-text", displayName(game.name)));
+        });
+      }
     } else {
       const image = element("img", "recent-logo");
-      image.src = game.logo;
+      image.dataset.source = game.logo;
       image.alt = "";
+      image.loading = "eager";
+      image.decoding = "async";
+      image.fetchPriority = "high";
+      loadImageArtwork(image, game.logo, "logo", () => {
+        if (image.isConnected) image.replaceWith(element("div", "recent-logo-text", displayName(game.name)));
+      });
       card.append(image);
     }
     logoText?.remove();
@@ -1711,6 +2094,24 @@ function renderRecentShelf() {
   requestAnimationFrame(() => keepShelfPeek(direction, previousId, previousIndex, selectedIndex));
 }
 
+// While the user is moving through games, update only selection and scroll.
+// Artwork, text, trailer and plugin detail work is committed after input rests.
+function renderBigPictureSelection() {
+  const games = recentGames();
+  const previousIndex = games.findIndex((game) => game.id === previousShelfSelectionId);
+  const selectedIndex = games.findIndex((game) => game.id === selectedId);
+  const previousId = previousShelfSelectionId;
+  const direction = previousId && selectedIndex >= 0 ? Math.sign(selectedIndex - previousIndex) : 0;
+  previousShelfSelectionId = selectedId;
+  recentRow.querySelectorAll(".recent-card").forEach((card) => {
+    card.classList.toggle("selected", card.dataset.gameId === selectedId);
+  });
+  bigPictureGrid.querySelectorAll(".bp-grid-card").forEach((card) => {
+    card.classList.toggle("selected", card.dataset.gameId === selectedId);
+  });
+  requestAnimationFrame(() => keepShelfPeek(direction, previousId, previousIndex, selectedIndex));
+}
+
 function keepShelfPeek(direction, previousId, previousIndex, selectedIndex) {
   if (!direction && previousId) return;
   const selectedCard = recentRow.querySelector(".recent-card.selected");
@@ -1745,13 +2146,28 @@ function tabCounts() {
 function renderGridCards() {
   const games = gridFilterGames();
   preloadUpcomingArtwork(games, selectedId, 2);
+  bigPictureGridArtworkObserver?.disconnect();
+  bigPictureGridArtworkObserver = "IntersectionObserver" in window
+    ? new IntersectionObserver((entries, observer) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const poster = entry.target;
+        observer.unobserve(poster);
+        if (poster.dataset.artwork) setBackgroundArtwork(poster, poster.dataset.artwork, "cover");
+      }
+    }, { root: bigPictureGrid.parentElement, rootMargin: "500px 300px", threshold: 0.01 })
+    : null;
   bigPictureGrid.replaceChildren(...games.map((game) => {
     const card = element("button", `bp-grid-card ${game.installed ? "is-installed" : "is-uninstalled"}${game.id === selectedId ? " selected" : ""}`);
     card.type = "button";
     card.dataset.gameId = game.id;
     card.title = game.name;
     const poster = element("div", "poster");
-    if (game.cover || game.background) setArtwork(poster, game.cover || game.background);
+    if (game.cover || game.background) {
+      poster.dataset.artwork = game.cover || game.background;
+      if (bigPictureGridArtworkObserver) bigPictureGridArtworkObserver.observe(poster);
+      else setBackgroundArtwork(poster, poster.dataset.artwork, "cover");
+    }
     else {
       poster.classList.add("poster-fallback");
       poster.textContent = initials(game.name);
@@ -1763,18 +2179,16 @@ function renderGridCards() {
   if (!games.length) bigPictureGrid.append(element("p", "plugin-note", S.emptyFilter));
 }
 
-// Single entry point the app state calls for this screen. The settings panel is
-// part of Big Picture, so its selected symbols are refreshed here.
+// Single entry point the app state calls for this screen. The settings drawer
+// redraws itself from settingsRows() when it opens, so it needs no work here.
 function renderBigPicture(selectionOnly = false) {
   rememberBigPictureSelection();
-  updateSettingsSelection();
   byId("homeTab").classList.toggle("active", bigPictureMode === "home");
   byId("libraryTab").classList.toggle("active", bigPictureMode === "grid" && bigPictureFilter === "all");
   byId("installedTab").classList.toggle("active", bigPictureMode === "grid" && bigPictureFilter === "installed");
   byId("favoritesTab").classList.toggle("active", bigPictureMode === "grid" && bigPictureFilter === "favorites");
   const recent = recentGames();
   const game = selected();
-  preloadUpcomingArtwork(gridFilterGames(), selectedId, 2);
   byId("bpGridTitle").textContent = bigPictureFilter === "installed"
     ? S.installedUpper
     : bigPictureFilter === "favorites" ? S.favoritesUpper : S.allGamesUpper;
@@ -1805,6 +2219,7 @@ function renderBigPicture(selectionOnly = false) {
     byId("bpPlay").classList.add("unavailable-action");
     setBigPictureArt("");
   }
+  syncBigPictureTrailer(game);
   if (selectionOnly) {
     bigPictureGrid.querySelectorAll(".bp-grid-card").forEach((card) => {
       card.classList.toggle("selected", card.dataset.gameId === selectedId);
@@ -1813,30 +2228,24 @@ function renderBigPicture(selectionOnly = false) {
     renderGridCards();
   }
 
-  // Re-animate only the text block when the selected game changes.
-  if (bigPictureRoot.classList.contains("open") && game && game.id !== shownGameId) {
-    shownGameId = game.id;
-    const info = document.querySelector(".bp-info");
-    if (info) {
-      info.classList.remove("bp-swap");
-      void info.offsetWidth;
-      info.classList.add("bp-swap");
-    }
-  }
-
   // Keep the selected card visible in the current view.
   if (bigPictureMode === "grid" && recent.length) {
-    requestAnimationFrame(() => bigPictureGrid.querySelector(".bp-grid-card.selected")?.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" }));
+    requestAnimationFrame(() => bigPictureGrid.querySelector(".bp-grid-card.selected")?.scrollIntoView({
+      block: "center",
+      inline: "nearest",
+      behavior: document.documentElement.hasAttribute("data-reduced-motion") ? "auto" : "smooth",
+    }));
   }
 }
 
-// Labels owned by Big Picture: tabs, shelf, grid filters, and settings.
+// Labels owned by Big Picture: tabs and grid filters. The settings drawer is
+// built by the shared runtime from state.js, so it needs no labels here.
 function localizeBigPicture() {
   byId("bpSearch").placeholder = S.search;
   byId("homeTabLabel").textContent = S.recent;
-  byId("libraryTabLabel").textContent = interfaceLanguage === "pt" ? "Biblioteca" : "Library";
-  byId("installedTabLabel").textContent = interfaceLanguage === "pt" ? "Instalados" : "Installed";
-  byId("favoritesTabLabel").textContent = interfaceLanguage === "pt" ? "Favoritos" : "Favorites";
+  byId("libraryTabLabel").textContent = S.libraryTab;
+  byId("installedTabLabel").textContent = S.installed;
+  byId("favoritesTabLabel").textContent = S.favorites;
   byId("bpAll").firstChild.textContent = `${S.allGamesUpper} `;
   byId("bpInstalled").firstChild.textContent = `${S.installedUpper} `;
   byId("bpFavorites").firstChild.textContent = `${S.favoritesUpper} `;
@@ -1848,11 +2257,13 @@ function localizeBigPicture() {
   byId("bpSearchBtn").title = S.search;
   byId("bpSearchBtn").setAttribute("aria-label", S.search);
   byId("bpAvatar").setAttribute("aria-label", S.profileLabel);
-  byId("systemSettings").textContent = S.systemSettings;
-  byId("trailerLabel").textContent = S.trailerLabel;
 }
 
-// Big Picture tabs, actions, filters, and settings.
+// Big Picture tabs, actions, avatar, search, and the on-screen keyboard.
+//
+// The drawer and the keyboard come from the shared runtime. This file keeps the
+// Steam-like behaviour: the tabs, the search overlay, the caret, and the avatar
+// picker.
 byId("homeTab").addEventListener("click", () => openBigPicture("home", true));
 byId("libraryTab").addEventListener("click", () => {
   changeBigPictureFilter("all");
@@ -1863,24 +2274,14 @@ byId("installedTab").addEventListener("click", () => {
 byId("favoritesTab").addEventListener("click", () => {
   changeBigPictureFilter("favorites");
 });
-byId("bpClose").addEventListener("click", () => sendToHost("action", { action: "exitBigPicture" }));
 byId("bpPlay").addEventListener("click", primaryAction);
 
 byId("bpSettingsBtn").addEventListener("click", () => {
-  if (bigPictureSettings.classList.contains("open")) {
-    bigPictureSettings.classList.remove("open");
-  } else {
-    openSettings();
-  }
+  if (settingsIsOpen()) closeSettings();
+  else openSettings();
 });
 byId("bpNotifications").addEventListener("click", () => sendToHost("action", { action: "notifications" }));
-byId("systemSettings").addEventListener("click", () => sendToHost("action", { action: "settings" }));
-byId("controllerMenuBtn").addEventListener("click", () => {
-  const choices = byId("controllerChoices");
-  const expanded = byId("controllerMenuBtn").getAttribute("aria-expanded") === "true";
-  byId("controllerMenuBtn").setAttribute("aria-expanded", String(!expanded));
-  choices.hidden = expanded;
-});
+
 byId("bpAvatar").addEventListener("click", () => byId("bpAvatarFile").click());
 byId("bpAvatarFile").addEventListener("change", async (event) => {
   const file = event.target.files?.[0];
@@ -1895,7 +2296,7 @@ byId("bpAvatarFile").addEventListener("change", async (event) => {
     canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     bitmap.close();
     avatarImage = canvas.toDataURL("image/jpeg", .84);
-    writePreference(AVATAR_PREFERENCE_KEY, avatarImage);
+    writeSessionValue(AVATAR_PREFERENCE_KEY, avatarImage);
     applyAvatarImage();
   } catch {
     // Keep the current avatar when the selected file cannot be decoded.
@@ -1904,35 +2305,11 @@ byId("bpAvatarFile").addEventListener("change", async (event) => {
   }
 });
 applyAvatarImage();
-bigPictureSettings.addEventListener("click", (event) => {
-  if (event.target === bigPictureSettings) closeSettings();
-});
-
-document.querySelectorAll("[data-controller]").forEach((button) => {
-  button.addEventListener("click", () => {
-    controller = button.dataset.controller === "playstation" ? "playstation" : "xbox";
-    writePreference(CONTROLLER_PREFERENCE_KEY, controller);
-    updateSettingsSelection();
-    updateHint();
-    button.focus({ preventScroll: true });
-  });
-});
-
-byId("trailerToggle").addEventListener("change", (event) => {
-  trailersEnabled = Boolean(event.target.checked);
-  writePreference(TRAILER_PREFERENCE_KEY, trailersEnabled ? "on" : "off");
-  applyTrailerSetting();
-  updateScrollTrailer();
-});
 
 document.querySelectorAll("[data-bp-filter]").forEach((tab) => {
   tab.addEventListener("click", () => {
     changeBigPictureFilter(tab.dataset.bpFilter || "all");
   });
-});
-
-byId("bpSearch").addEventListener("input", (event) => {
-  refreshBigPictureSearchResults(event.target.value);
 });
 
 const searchCaretCanvas = document.createElement("canvas");
@@ -1949,60 +2326,83 @@ function updateSearchCaret() {
   caret.style.top = `${input.offsetTop + (input.offsetHeight - caret.offsetHeight) / 2}px`;
 }
 
+// Picking starts on Enter: the overlay keeps its query and results, and the
+// pad walks the result cards instead of the field.
+let bpSearchPicking = false;
+
+// Closing the search ends it: the library must not stay filtered by a query
+// the overlay no longer shows.
 function closeBigPictureSearch(returnFocus = true) {
+  bpSearchPicking = false;
   byId("bpSearchOverlay").hidden = true;
+  if (bigPictureQuery) {
+    bigPictureQuery = "";
+    byId("bpSearch").value = "";
+    updateSearchCaret();
+    renderBigPicture();
+  }
+  syncBigPictureTrailer(selected());
   if (returnFocus) byId("bpSearchBtn").focus({ preventScroll: true });
 }
 
-function setBigPictureKeyboardVisible(visible) {
-  const keyboard = byId("bpKeyboard");
-  keyboard.hidden = !visible;
-  byId("bpKeyboardToggle").hidden = visible;
-  if (visible) keyboard.querySelector("button")?.focus({ preventScroll: true });
-  else byId("bpKeyboardToggle").focus({ preventScroll: true });
-}
-
-function keyboardIsVisible() {
-  return !byId("bpKeyboard").hidden;
-}
-
+// Enter only ends typing: the on-screen keyboard folds away, the overlay keeps
+// its query and results, and the pad moves onto the result cards so a game can
+// be picked. Closing stays an explicit gesture (B, Escape, the close key, or a
+// click outside the panel).
 function submitBigPictureSearch() {
-  changeBigPictureFilter("all");
-  requestAnimationFrame(() => {
-    const result = byId("bpGridCards").querySelector(".bp-grid-card.selected");
-    if (result) {
-      result.focus({ preventScroll: true });
-      result.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
-    } else {
-      byId("libraryTab").focus({ preventScroll: true });
-    }
-  });
-}
-
-function updateBigPictureSearch(value) {
-  const input = byId("bpSearch");
-  input.value = value;
-  input.setSelectionRange(value.length, value.length);
-  refreshBigPictureSearchResults(value);
+  keyboard.hide();
+  // An empty result has no card to walk: the field keeps the focus so the next
+  // key can still type or reopen the keys.
+  bpSearchPicking = gridFilterGames().length > 0;
+  if (bpSearchPicking) focusSelectedGridCard();
+  else byId("bpSearch").focus({ preventScroll: true });
+  updateSearchCaret();
 }
 
 function refreshBigPictureSearchResults(value) {
   bigPictureQuery = value;
+  bpSearchPicking = false;
   if (bigPictureMode !== "grid") changeBigPictureFilter("all");
   const results = gridFilterGames();
   if (results.length && !results.some((game) => game.id === selectedId)) selectGame(results[0].id);
-  else renderGridCards();
+  // The cards are rebuilt on every keystroke: selecting a result only redraws
+  // the selection, which left the previous list on screen.
+  renderGridCards();
   updateSearchCaret();
 }
 
+// The runtime fills the key rows and keeps shift/caps, the caret keys, and the
+// pad hints. The theme only reacts to what the user produced.
+const keyboard = window.PlaynuxTheme.keyboard.createKeyboard({
+  root: byId("bpKeyboard"),
+  input: byId("bpSearch"),
+  toggle: byId("bpKeyboardToggle"),
+  classes: {
+    row: "bp-key-row",
+    key: "bp-key",
+    label: "bp-key-label",
+    symbol: "bp-key-symbol",
+    hint: "bp-key-hint",
+    hintAlt: "bp-key-controller-exit",
+  },
+  onChange(value) {
+    refreshBigPictureSearchResults(value);
+  },
+  onSubmit: submitBigPictureSearch,
+});
+
 byId("bpSearchBtn").addEventListener("click", (event) => {
+  stopBigPictureTrailer();
   changeBigPictureFilter("all");
   byId("bpSearchOverlay").hidden = false;
-  setBigPictureKeyboardVisible(true);
+  keyboard.show();
   if (event.isTrusted) byId("bpSearch").focus({ preventScroll: true });
   requestAnimationFrame(updateSearchCaret);
 });
-byId("bpKeyboardToggle").addEventListener("click", () => setBigPictureKeyboardVisible(true));
+byId("bpKeyboardToggle").addEventListener("click", () => keyboard.show());
+byId("bpSearch").addEventListener("input", (event) => {
+  refreshBigPictureSearchResults(event.target.value);
+});
 byId("bpSearch").addEventListener("keydown", (event) => {
   if (event.key === "Enter") {
     event.preventDefault();
@@ -2019,354 +2419,62 @@ byId("bpSearchOverlay").addEventListener("click", (event) => {
   if (event.target === byId("bpSearchOverlay")) closeBigPictureSearch();
 });
 
-let keyboardShift = false;
-let keyboardCapsLock = false;
-const keyboardRows = [
-  [{ keys: "1234567890-=", shift: "!@#$%^&*()_+" }, { action: "backspace", label: "←", className: "wide", hintIcon: "x", hintId: "bpBackspaceHint" }],
-  [{ action: "tab", label: "Tab", className: "medium" }, { keys: "qwertyuiop[]\\", shift: "QWERTYUIOP{}|" }],
-  [{ action: "caps", label: "Caps", className: "medium", hintType: "leftStick", hintId: "bpCapsHint" }, { keys: "asdfghjkl;'`", shift: "ASDFGHJKL:\"~" }, { action: "enter", label: "Enter", className: "medium", hintType: "rightTrigger", hintId: "bpEnterHint" }],
-  [{ action: "shift", label: "Shift", className: "wide", hintType: "leftTrigger", hintId: "bpShiftHint" }, { keys: "zxcvbnm,./", shift: "ZXCVBNM<>?" }, { action: "shift", label: "Shift", className: "wide", hintType: "leftTrigger", hintId: "bpShiftHint2" }],
-  [{ action: "space", label: "", className: "key-space", hintIcon: "y", hintId: "bpSpaceHint" }, { action: "left", label: "←", className: "medium", id: "bpCaretLeft" }, { action: "right", label: "→", className: "medium", id: "bpCaretRight" }, { action: "toggleKeyboard", label: "", className: "medium keyboard-close", hintIcon: "keyboard", hintController: "b" }],
-];
-for (const row of keyboardRows) {
-  const rowElement = element("div", "bp-key-row");
-  for (const part of row) {
-    if (part.keys) {
-      [...part.keys].forEach((key, index) => {
-        const shifted = [...part.shift][index];
-        const button = element("button", "bp-key", "");
-        button.type = "button";
-        button.dataset.key = keyboardShift ? [...part.shift][index] : key;
-        button.dataset.unshifted = key;
-        button.dataset.shifted = shifted;
-        if (shifted !== key && !/^[a-z]$/i.test(key)) {
-          button.append(element("small", "bp-key-symbol", shifted));
-        }
-        button.append(element("span", "bp-key-label", key));
-        rowElement.append(button);
-      });
-      continue;
-    }
-    const button = element("button", `bp-key ${part.className || ""}`, part.label);
-    button.type = "button";
-    button.dataset.keyAction = part.action;
-    if (part.id) button.id = part.id;
-    if (part.action === "backspace") {
-      button.setAttribute("aria-label", "Backspace");
-      button.title = "Backspace";
-    }
-    if (part.action === "toggleKeyboard") {
-      button.setAttribute("aria-label", "Fechar teclado (B)");
-      button.title = "Fechar teclado (B)";
-    }
-    if (part.hintType || part.hintIcon) {
-      const hint = element("small", "bp-key-hint", "");
-      if (part.hintId) hint.id = part.hintId;
-      if (part.hintIcon) hint.dataset.controllerIcon = part.hintIcon;
-      if (part.hintType) hint.dataset.hintType = part.hintType;
-      button.append(hint);
-    }
-    if (part.hintController) {
-      const controllerHint = element("small", "bp-key-hint bp-key-controller-exit", "");
-      controllerHint.dataset.controllerIcon = part.hintController;
-      button.append(controllerHint);
-    }
-    rowElement.append(button);
-  }
-  byId("bpKeyboard").append(rowElement);
-}
-byId("bpKeyboard").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-key]");
-  if (button) {
-    updateBigPictureSearch(`${byId("bpSearch").value}${button.dataset.key}`);
-    if (keyboardShift) {
-      keyboardShift = false;
-      updateKeyboardKeyLabels();
-    }
-    return;
-  }
-  const actionButton = event.target.closest("[data-key-action]");
-  const action = actionButton?.dataset.keyAction;
-  const input = byId("bpSearch");
-  if (action === "space" || action === "tab") updateBigPictureSearch(`${input.value}${action === "tab" ? "  " : " "}`);
-  if (action === "backspace") updateBigPictureSearch(input.value.slice(0, -1));
-  if (action === "enter" || action === "done") submitBigPictureSearch();
-  if (action === "toggleKeyboard") setBigPictureKeyboardVisible(false);
-  if (action === "shift") {
-    keyboardShift = !keyboardShift;
-    updateKeyboardKeyLabels();
-  }
-  if (action === "caps") {
-    keyboardCapsLock = !keyboardCapsLock;
-    updateKeyboardKeyLabels();
-  }
-  if (action === "left") input.setSelectionRange(Math.max(0, input.selectionStart - 1), Math.max(0, input.selectionStart - 1));
-  if (action === "right") input.setSelectionRange(Math.min(input.value.length, input.selectionStart + 1), Math.min(input.value.length, input.selectionStart + 1));
-  if (action === "left" || action === "right") updateSearchCaret();
-});
-
-function updateKeyboardKeyLabels() {
-  byId("bpKeyboard").querySelectorAll("[data-key]").forEach((key) => {
-    const letter = /^[a-z]$/i.test(key.dataset.unshifted);
-    const uppercase = letter && (keyboardShift !== keyboardCapsLock);
-    const value = letter
-      ? (uppercase ? key.dataset.unshifted.toUpperCase() : key.dataset.unshifted.toLowerCase())
-      : (keyboardShift ? key.dataset.shifted : key.dataset.unshifted);
-    key.dataset.key = value;
-    key.querySelector(".bp-key-label").textContent = value;
-    const symbol = key.querySelector(".bp-key-symbol");
-    if (symbol) {
-      symbol.textContent = letter
-        ? (uppercase ? key.dataset.unshifted.toLowerCase() : key.dataset.unshifted.toUpperCase())
-        : (keyboardShift ? key.dataset.unshifted : key.dataset.shifted);
-    }
-  });
-  byId("bpKeyboard").querySelectorAll('[data-key-action="shift"]').forEach((key) => key.classList.toggle("active", keyboardShift));
-  byId("bpKeyboard").querySelector('[data-key-action="caps"]')?.classList.toggle("active", keyboardCapsLock);
-  byId("bpCaretLeft").textContent = keyboardShift ? "↑" : "←";
-  byId("bpCaretRight").textContent = keyboardShift ? "↓" : "→";
-}
 updateKeyboardControllerHints();
 
 // Big Picture scrolling, controller, and keyboard navigation.
 //
-// Gamepad and keyboard share one set of movement helpers: both paths call
-// `stepGrid`, `stepSettings`, and `selectInList`, so the two inputs cannot drift
-// apart. Every snapshot has the same shape, which keeps edge detection simple.
-const EMPTY_PAD = {
-  left: false,
-  right: false,
-  up: false,
-  down: false,
-  a: false,
-  b: false,
-  x: false,
-  y: false,
-  menu: false,
-  leftShoulder: false,
-  rightShoulder: false,
-  leftTrigger: false,
-  rightTrigger: false,
-  leftStick: false,
-};
-let previousPad = { ...EMPTY_PAD };
-let repeatedSearchDirection = "";
-let searchRepeatAt = 0;
-let searchRepeatCount = 0;
+// The shared runtime turns the pad and the keyboard into one action stream, so
+// this file only decides where focus goes: top bar, recent shelf, grid, search
+// overlay, or the settings drawer.
+const bigPictureNav = window.PlaynuxTheme.nav;
 
-function repeatedSearchMove(current, now) {
-  const direction = ["left", "right", "up", "down"].find((key) => current[key]) || "";
-  if (!direction) {
-    repeatedSearchDirection = "";
-    searchRepeatAt = 0;
-    searchRepeatCount = 0;
-    return "";
-  }
-  if (direction !== repeatedSearchDirection) {
-    repeatedSearchDirection = direction;
-    searchRepeatAt = now + 280;
-    searchRepeatCount = 0;
-    return direction;
-  }
-  if (now < searchRepeatAt) return "";
-  searchRepeatCount += 1;
-  searchRepeatAt = now + Math.max(55, 180 - searchRepeatCount * 22);
-  return direction;
-}
-
-function updateScrollTrailer() {
-  const show = trailersEnabled && bigPictureRoot.classList.contains("open") && bigPictureHome.scrollTop > 160;
-  bigPictureRoot.classList.toggle("trailer-playing", show);
-}
-bigPictureHome.addEventListener("scroll", updateScrollTrailer, { passive: true });
-
-function gamepadSnapshot() {
-  let pad = null;
-  try {
-    pad = Array.from(navigator.getGamepads?.() || []).find(Boolean) || null;
-  } catch {
-    pad = null;
-  }
-  if (!pad) return { ...EMPTY_PAD };
-  const pressed = (index) => Boolean(pad.buttons[index]?.pressed);
-  const axis = (index) => Number(pad.axes[index]) || 0;
-  return {
-    left: pressed(14) || axis(0) < -0.55,
-    right: pressed(15) || axis(0) > 0.55,
-    up: pressed(12) || axis(1) < -0.55,
-    down: pressed(13) || axis(1) > 0.55,
-    a: pressed(0),
-    b: pressed(1),
-    x: pressed(2),
-    y: pressed(3),
-    menu: pressed(9) || pressed(16),
-    leftShoulder: pressed(4),
-    rightShoulder: pressed(5),
-    leftTrigger: pressed(6),
-    rightTrigger: pressed(7),
-    leftStick: pressed(10),
-  };
-}
-
-// The stylesheet decides how many posters fit in a row; the navigation only
-// reads the resolved column count back.
-function gridColumns() {
-  return Math.max(1, getComputedStyle(bigPictureGrid).gridTemplateColumns.split(" ").filter(Boolean).length);
+function isBigPictureOpen() {
+  return bigPictureRoot.classList.contains("open") || state.surface === "big-picture";
 }
 
 function topBarControls() {
   const actions = [...bigPictureRoot.querySelectorAll(".bp-top .bp-top-action, .bp-top .bp-avatar")];
   const tabs = [...bigPictureRoot.querySelectorAll(".bp-top .bp-tab")];
-  return [...actions, ...tabs]
-    .filter((node) => node.offsetParent !== null);
+  return actions.concat(tabs);
 }
 
 function stepTopBar(direction) {
-  const controls = topBarControls();
-  if (!controls.length) return;
-  const index = controls.indexOf(document.activeElement);
-  const delta = direction === "left" ? -1 : 1;
-  controls[(index < 0 ? 0 : index + delta + controls.length) % controls.length]
-    ?.focus({ preventScroll: true });
+  bigPictureNav.moveFocus(topBarControls(), direction === "left" ? -1 : 1, { wrap: true });
+}
+
+function focusTopBarEntry() {
+  bigPictureNav.focusFirst(topBarControls());
 }
 
 function focusSelectedGridCard() {
   const card = bigPictureGrid.querySelector(".bp-grid-card.selected");
   card?.focus({ preventScroll: true });
-  card?.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
-}
-
-function focusTopBarEntry() {
-  topBarControls()[0]?.focus({ preventScroll: true });
-}
-
-function stepRecent(delta) {
-  selectInList(recentGames(), delta);
-  requestAnimationFrame(() => bigPictureHome.querySelector(".recent-card.selected")?.focus({ preventScroll: true }));
+  bigPictureNav.reveal(card, "center");
 }
 
 function gridSelectionIsFirstRow() {
   const list = gridFilterGames();
   const index = list.findIndex((game) => game.id === selectedId);
-  return index >= 0 && index < gridColumns();
+  return bigPictureNav.isFirstRow(index, bigPictureNav.gridColumns(bigPictureGrid));
 }
 
 function stepGrid(direction) {
   const list = gridFilterGames();
   const index = list.findIndex((game) => game.id === selectedId);
   if (index < 0) return;
-  const columns = gridColumns();
-  const row = Math.floor(index / columns);
-  const column = index % columns;
-  let nextIndex = -1;
-  if (direction === "left" && column > 0) nextIndex = index - 1;
-  else if (direction === "right" && column < columns - 1 && index + 1 < list.length) nextIndex = index + 1;
-  else if (direction === "up" && row > 0) nextIndex = Math.min((row - 1) * columns + column, row * columns - 1);
-  else if (direction === "down") {
-    const nextRowStart = (row + 1) * columns;
-    if (nextRowStart < list.length) nextIndex = Math.min(nextRowStart + column, list.length - 1);
-  }
-  if (nextIndex < 0 || nextIndex === index) return;
-  selectGame(list[nextIndex].id);
+  const next = bigPictureNav.stepGrid(index, list.length, bigPictureNav.gridColumns(bigPictureGrid), direction);
+  if (next < 0 || next === index) return;
+  selectGame(list[next].id);
   requestAnimationFrame(() => {
     const card = bigPictureGrid.querySelector(".bp-grid-card.selected");
     card?.focus({ preventScroll: true });
-    card?.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
+    bigPictureNav.reveal(card, "center");
   });
 }
 
-function settingsControls() {
-  return [...bigPictureSettings.querySelectorAll("button, input")]
-    .filter((node) => !node.disabled && node.offsetParent !== null);
-}
-
-function stepSettings(direction) {
-  const controls = settingsControls();
-  const index = controls.indexOf(document.activeElement);
-  const next = index < 0
-    ? (direction > 0 ? 0 : controls.length - 1)
-    : (index + direction + controls.length) % controls.length;
-  focusSettingsControl(controls[next]);
-}
-
-function focusSettingsControl(control) {
-  if (!control) return;
-  control.focus({ preventScroll: true });
-  control.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
-}
-
-function stepSearch(direction) {
-  const active = document.activeElement;
-  const keyboard = byId("bpKeyboard");
-  const rows = [...keyboard.querySelectorAll(".bp-key-row")];
-  const row = active.closest(".bp-key-row");
-  const focusNearest = (choices, x) => {
-    choices.filter((node) => node.offsetParent !== null)
-      .sort((a, b) => {
-        const ar = a.getBoundingClientRect();
-        const br = b.getBoundingClientRect();
-        return Math.abs(ar.left + ar.width / 2 - x) - Math.abs(br.left + br.width / 2 - x);
-      })[0]?.focus({ preventScroll: true });
-  };
-
-  if (row) {
-    const rowIndex = rows.indexOf(row);
-    const keys = [...row.querySelectorAll("button")];
-    const keyIndex = keys.indexOf(active);
-    if (direction === "left" || direction === "right") {
-      const step = direction === "right" ? 1 : -1;
-      keys[(keyIndex + step + keys.length) % keys.length]?.focus({ preventScroll: true });
-      return;
-    }
-    const rect = active.getBoundingClientRect();
-    const centerX = rect.left + rect.width / 2;
-    if (direction === "up" && rowIndex === 0) {
-      byId("bpSearch").focus({ preventScroll: true });
-    } else {
-      const nextRow = rows[rowIndex + (direction === "down" ? 1 : -1)];
-      if (nextRow) focusNearest([...nextRow.querySelectorAll("button")], centerX);
-    }
-    return;
-  }
-
-  if (active === byId("bpSearch")) {
-    if (direction === "left" || direction === "right") {
-      const input = byId("bpSearch");
-      const step = direction === "left" ? -1 : 1;
-      const position = Math.max(0, Math.min(input.value.length, input.selectionStart + step));
-      input.setSelectionRange(position, position);
-      updateSearchCaret();
-    } else if (direction === "down") {
-      const rect = active.getBoundingClientRect();
-      if (keyboard.hidden) byId("bpKeyboardToggle").focus({ preventScroll: true });
-      else focusNearest(rows[0] ? [...rows[0].querySelectorAll("button")] : [], rect.left + rect.width / 2);
-    }
-    return;
-  }
-  if (active === byId("bpKeyboardToggle")) {
-    if (direction === "up") byId("bpSearch").focus({ preventScroll: true });
-    else if (direction === "down") keyboard.querySelector("button")?.focus({ preventScroll: true });
-    else if (direction === "left" || direction === "right") byId("bpSearch").focus({ preventScroll: true });
-    return;
-  }
-  keyboard.querySelector("button")?.focus({ preventScroll: true });
-}
-
-function chooseController(next) {
-  const option = document.querySelector(`[data-controller="${next}"]`);
-  option?.click();
-  focusSettingsControl(option);
-}
-
-// Left/Right inside the settings panel flips the focused choice instead of
-// moving between rows.
-function flipSettingsChoice() {
-  const focused = document.activeElement;
-  if (focused?.matches("[data-controller]")) {
-    chooseController(controller === "xbox" ? "playstation" : "xbox");
-  } else if (focused === byId("trailerToggle")) {
-    focused.click();
-  }
+function stepRecent(delta) {
+  selectInList(recentGames(), delta);
+  requestAnimationFrame(() => bigPictureHome.querySelector(".recent-card.selected")?.focus({ preventScroll: true }));
 }
 
 function selectInList(list, delta) {
@@ -2375,204 +2483,186 @@ function selectInList(list, delta) {
   selectGame(list[(index + delta + list.length) % list.length].id);
 }
 
-function pollController() {
-  const current = gamepadSnapshot();
-  const previous = previousPad;
-  previousPad = current;
-  if (!bigPictureRoot.classList.contains("open")) return;
+function focusBelowTopBar() {
+  if (bigPictureMode === "grid") focusSelectedGridCard();
+  else bigPictureHome.querySelector(".recent-card.selected")?.focus({ preventScroll: true });
+}
 
-  const pressed = (key) => current[key] && !previous[key];
-  if (byId("bpSearchOverlay").hidden) repeatedSearchMove(EMPTY_PAD, performance.now());
-  if (bigPictureSettings.classList.contains("open")) {
-    if (pressed("b")) {
-      if (!byId("controllerChoices").hidden) {
-        byId("controllerChoices").hidden = true;
-        byId("controllerMenuBtn").setAttribute("aria-expanded", "false");
-        focusSettingsControl(byId("controllerMenuBtn"));
-      } else {
-        closeSettings();
-        if (bigPictureMode === "grid") openBigPicture("home", true);
-      }
+function moveSearchCaret(step) {
+  const input = byId("bpSearch");
+  const current = input.selectionStart ?? input.value.length;
+  const position = Math.max(0, Math.min(input.value.length, current + step));
+  input.setSelectionRange(position, position);
+  updateSearchCaret();
+}
+
+function searchOverlayIsOpen() {
+  return !byId("bpSearchOverlay").hidden;
+}
+
+// Picking finishes the search on the chosen game: the query must not outlive
+// the overlay, and the game page is what the user asked for.
+function pickBigPictureSearchResult() {
+  if (!bpSearchPicking) return;
+  bpSearchPicking = false;
+  closeBigPictureSearch(false);
+  openBigPicture("home", true);
+}
+
+// Search overlay focus: the field keeps the caret moves, the keyboard owns its
+// own walk, picking runs the grid, and B steps out of them one level at a time.
+function handleSearchAction(action) {
+  const active = document.activeElement;
+  const input = byId("bpSearch");
+  const toggle = byId("bpKeyboardToggle");
+  // Enter hid the keys and put the pad on the results: walk them like the grid
+  // and choose one, while the overlay keeps its query on screen.
+  if (bpSearchPicking && active instanceof HTMLElement && active.closest(".bp-grid-card")) {
+    if (action === "left" || action === "right" || action === "up" || action === "down") {
+      stepGrid(action);
       return;
     }
-    if (pressed("up")) stepSettings(-1);
-    if (pressed("down")) stepSettings(1);
-    if (pressed("left") || pressed("right")) flipSettingsChoice();
-    if (pressed("a")) document.activeElement?.click();
-    return;
-  }
-
-  if (!byId("bpSearchOverlay").hidden) {
-    const searchMove = repeatedSearchMove(current, performance.now());
-    if (pressed("b")) {
-      if (keyboardIsVisible()) setBigPictureKeyboardVisible(false);
-      else closeBigPictureSearch();
+    if (action === "accept") {
+      pickBigPictureSearchResult();
+      return;
     }
-    else if (searchMove) stepSearch(searchMove);
-    else if (pressed("x")) byId("bpKeyboard").querySelector('[data-key-action="backspace"]')?.click();
-    else if (pressed("y")) byId("bpKeyboard").querySelector('[data-key-action="space"]')?.click();
-    else if (pressed("leftTrigger")) byId("bpKeyboard").querySelector('[data-key-action="shift"]')?.click();
-    else if (pressed("rightTrigger")) byId("bpKeyboard").querySelector('[data-key-action="enter"]')?.click();
-    else if (pressed("leftStick")) byId("bpKeyboard").querySelector('[data-key-action="caps"]')?.click();
-    else if (pressed("a")) {
-      if (document.activeElement === byId("bpSearch") && keyboardIsVisible()) byId("bpKeyboard").querySelector("[data-key]")?.focus({ preventScroll: true });
-      else if (document.activeElement === byId("bpSearch") && !keyboardIsVisible()) byId("bpKeyboardToggle").click();
-      else document.activeElement?.click();
+    if (action === "back" || action === "cancel") {
+      bpSearchPicking = false;
+      input.focus({ preventScroll: true });
+      updateSearchCaret();
+      return;
+    }
+  }
+  const inKeys = keyboard.visible() && active instanceof HTMLElement && active !== input && active !== toggle;
+
+  if (inKeys && keyboard.handleAction(action)) return;
+
+  if (action === "back" || action === "cancel") {
+    if (keyboard.visible()) keyboard.hide();
+    else closeBigPictureSearch();
+    return;
+  }
+  if (action === "accept") {
+    if (active === input) {
+      if (keyboard.visible()) keyboard.focusFirst();
+      else keyboard.show();
+      return;
+    }
+    active?.click();
+    return;
+  }
+  if (active === input) {
+    if (action === "left" || action === "right") moveSearchCaret(action === "left" ? -1 : 1);
+    else if (action === "down") {
+      if (keyboard.visible()) keyboard.focusFirst();
+      else toggle.focus({ preventScroll: true });
     }
     return;
   }
-  if (pressed("menu") || pressed("x")) {
-    openSettings();
-    return;
+  if (active === toggle) {
+    if (action === "up") input.focus({ preventScroll: true });
+    else if (action === "down") keyboard.focusFirst();
   }
-  if (pressed("b")) {
-    sendToHost("action", { action: "closeNotifications" });
-    if (bigPictureMode === "grid") openBigPicture("home", true);
-    return;
-  }
-  if (pressed("y")) {
-    toggleBigPictureView();
-    return;
-  }
+}
 
-  if (pressed("leftShoulder") || pressed("rightShoulder")) {
-    const direction = pressed("rightShoulder") ? 1 : -1;
-    const tabs = ["home", "all", "installed", "favorites"];
-    const current = bigPictureMode === "home" ? 0 : Math.max(1, tabs.indexOf(bigPictureFilter));
-    const next = tabs[(current + direction + tabs.length) % tabs.length];
-    if (next === "home") openBigPicture("home", true);
-    else changeBigPictureFilter(next);
+function stepTabs(direction) {
+  const tabs = ["home", "all", "installed", "favorites"];
+  const current = bigPictureMode === "home" ? 0 : Math.max(1, tabs.indexOf(bigPictureFilter));
+  const next = tabs[(current + direction + tabs.length) % tabs.length];
+  if (next === "home") openBigPicture("home", true);
+  else changeBigPictureFilter(next);
+}
+
+function handleNavigation(action) {
+  const onTopBar = document.activeElement instanceof HTMLElement
+    && Boolean(document.activeElement.closest(".bp-top"));
+
+  if (onTopBar) {
+    if (action === "left") stepTopBar("left");
+    else if (action === "right") stepTopBar("right");
+    else if (action === "down") focusBelowTopBar();
+    else if (action === "accept") document.activeElement.click();
     return;
   }
 
   if (bigPictureMode === "grid") {
-    if (document.activeElement.closest(".bp-top")) {
-      if (pressed("left")) stepTopBar("left");
-      else if (pressed("right")) stepTopBar("right");
-      else if (pressed("down")) focusSelectedGridCard();
-      else if (pressed("a")) document.activeElement.click();
-      return;
-    }
-    if (pressed("up") && gridSelectionIsFirstRow()) focusTopBarEntry();
-    else if (pressed("left")) stepGrid("left");
-    else if (pressed("right")) stepGrid("right");
-    else if (pressed("up")) stepGrid("up");
-    else if (pressed("down")) stepGrid("down");
-    else if (pressed("a")) openBigPicture("home", true);
+    if (action === "accept") openBigPicture("home", true);
+    else if (action === "up" && gridSelectionIsFirstRow()) focusTopBarEntry();
+    else if (action === "left" || action === "right" || action === "up" || action === "down") stepGrid(action);
     return;
   }
 
-  if (document.activeElement.closest(".bp-top")) {
-    if (pressed("left")) stepTopBar("left");
-    else if (pressed("right")) stepTopBar("right");
-    else if (pressed("down")) bigPictureHome.querySelector(".recent-card.selected")?.focus({ preventScroll: true });
-    else if (pressed("a")) document.activeElement.click();
+  if (action === "left") stepRecent(-1);
+  else if (action === "right") stepRecent(1);
+  else if (action === "up") focusTopBarEntry();
+  else if (action === "down") byId("bpPlay").focus({ preventScroll: true });
+  else if (action === "accept") {
+    if (document.activeElement?.matches(".bp-tab")) document.activeElement.click();
+    else byId("bpPlay").click();
+  }
+}
+
+function handleLibraryAction(action) {
+  if (action === "left" || action === "up") stepLibrary(-1);
+  else if (action === "right" || action === "down") stepLibrary(1);
+}
+
+// The library keeps its simple list walk; Big Picture has its own layout.
+function stepLibrary(delta) {
+  const list = filterGames(filter, query);
+  if (!list.length) return;
+  const current = Math.max(0, list.findIndex((game) => game.id === selectedId));
+  selectGame(list[(current + delta + list.length) % list.length].id);
+}
+
+function handleAction(action) {
+  if (!isBigPictureOpen()) {
+    handleLibraryAction(action);
     return;
   }
-
-  if (pressed("left")) stepRecent(-1);
-  if (pressed("right")) stepRecent(1);
-  if (pressed("up")) {
-    focusTopBarEntry();
+  // Escape leaves the innermost layer first: the drawer and the search overlay
+  // consume it, and only then does it leave Big Picture.
+  if (settingsIsOpen()) {
+    settingsPanel.handleAction(action);
+    return;
   }
-  if (pressed("down")) byId("bpPlay").focus({ preventScroll: true });
-  if (pressed("a")) {
-    if (document.activeElement?.matches(".bp-tab")) {
-      document.activeElement.click();
-    } else {
-      byId("bpPlay").click();
-    }
+  if (searchOverlayIsOpen()) {
+    handleSearchAction(action);
+    return;
   }
-}
-
-window.setInterval(pollController, 50);
-
-function isTypingTarget(target) {
-  return target instanceof HTMLElement
-    && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
-}
-
-function isBigPictureOpen() {
-  return bigPictureRoot.classList.contains("open");
-}
-
-function settingsKeyStep(event) {
-  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
-  event.preventDefault();
-  if (event.key === "ArrowUp") stepSettings(-1);
-  else if (event.key === "ArrowDown") stepSettings(1);
-  else flipSettingsChoice();
-}
-
-document.addEventListener("keydown", (event) => {
-  if (isTypingTarget(event.target)) return;
-  if (event.key === "Escape") {
-    if (bigPictureSettings.classList.contains("open")) {
-      closeSettings();
-      return;
-    }
+  if (action === "menu" || action === "options") {
+    openSettings();
+    return;
+  }
+  if (action === "cancel") {
     if (state.surface === "big-picture") sendToHost("action", { action: "exitBigPicture" });
     return;
   }
-  if (isBigPictureOpen() && bigPictureSettings.classList.contains("open")) {
-    settingsKeyStep(event);
+  if (action === "back") {
+    sendToHost("action", { action: "closeNotifications" });
+    if (bigPictureMode === "grid") openBigPicture("home", true);
     return;
   }
-  if (isBigPictureOpen() && event.target instanceof HTMLElement && event.target.closest(".bp-top")) {
-    event.preventDefault();
-    if (event.key === "ArrowLeft") stepTopBar("left");
-    else if (event.key === "ArrowRight") stepTopBar("right");
-    else if (event.key === "ArrowDown") {
-      if (bigPictureMode === "grid") focusSelectedGridCard();
-      else bigPictureHome.querySelector(".recent-card.selected")?.focus({ preventScroll: true });
-    }
+  if (action === "view") {
+    toggleBigPictureView();
     return;
   }
-  if (isBigPictureOpen() && bigPictureMode === "home" && event.target instanceof HTMLElement && event.target.closest(".recent-row")) {
-    event.preventDefault();
-    if (event.key === "ArrowUp") focusTopBarEntry();
-    else if (event.key === "ArrowDown") byId("bpPlay").focus({ preventScroll: true });
-    else if (event.key === "ArrowLeft") stepRecent(-1);
-    else if (event.key === "ArrowRight") stepRecent(1);
+  if (action === "leftShoulder") {
+    stepTabs(-1);
     return;
   }
-  // X and Y mirror the gamepad buttons the footer hints advertise, so a
-  // keyboard user is never told about a control they cannot reach.
-  if (isBigPictureOpen() && !event.ctrlKey && !event.altKey && !event.metaKey) {
-    const key = event.key.toLowerCase();
-    if (key === "x") {
-      event.preventDefault();
-      openSettings();
-      return;
-    }
-    if (key === "y") {
-      event.preventDefault();
-      toggleBigPictureView();
-      return;
-    }
+  if (action === "rightShoulder") {
+    stepTabs(1);
+    return;
   }
-  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+  handleNavigation(action);
+}
 
-  if (isBigPictureOpen() && bigPictureMode === "grid") {
-    const list = gridFilterGames();
-    if (!list.length) return;
-    event.preventDefault();
-    if (event.key === "ArrowUp" && gridSelectionIsFirstRow()) {
-      focusTopBarEntry();
-      return;
-    }
-    stepGrid(event.key.slice(5).toLowerCase());
-    return;
-  }
-
-  const list = state.surface === "big-picture"
-    ? (bigPictureMode === "grid" ? gridFilterGames() : recentGames())
-    : filterGames(filter, query);
-  if (!list.length) return;
-  event.preventDefault();
-  const current = Math.max(0, list.findIndex((game) => game.id === selectedId));
-  const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
-  selectGame(list[(current + step + list.length) % list.length].id);
+window.PlaynuxTheme.input.createInput({
+  isActive: () => true,
+  onAction: handleAction,
+  // Only directions repeat, and they walk the same path as a fresh press.
+  onRepeat: handleAction,
 });
 
 // Shared shell controls: brand menu, navigation, view switch, and Big Picture.
@@ -2603,20 +2693,32 @@ byId("navInstalled").addEventListener("click", () => sendToHost("action", { acti
 byId("navSettings").addEventListener("click", () => sendToHost("action", { action: "settings" }));
 byId("navNotifications").addEventListener("click", () => sendToHost("action", { action: "notifications" }));
 
-// Public theme bridge: inbound messages and page bootstrap.
-window.addEventListener("message", ({ source, data }) => {
-  if (source !== window.parent || data?.channel !== bridgeChannel || data.version !== bridgeVersion) return;
-  if (data.type === "state") applyState(data);
-  else if (data.type === "plugins") applyPlugins(data);
-  else if (data.type === "actionResult" && data.action === "favorite") {
+// Public theme bridge: the runtime connection and the page bootstrap.
+//
+// The runtime validates the channel, publishes the library snapshot, and keeps
+// the stored preferences. Everything below is this theme reacting to it.
+theme = window.PlaynuxTheme.bridge.connect({
+  // Big Picture provides its own Settings and Exit actions in the drawer.
+  ownsBigPictureControls: true,
+  onState(data) {
+    if (applyLanguage()) localize();
+    applyState(data);
+  },
+  onPlugins: applyPlugins,
+  onActionResult(result) {
+    if (result.action !== "favorite") return;
     favoritePending = false;
-    if (!data.ok) notice(data.error || S.favoriteError);
+    if (!result.ok) notice(result.error || S.favoriteError);
     renderList();
-  }
+  },
+  onPreferences() {
+    applyStoredPreferences();
+  },
 });
 
+window.PlaynuxTheme.glyphs.setScheme(controller);
 localize();
 applyTrailerSetting();
 startClock();
 render();
-sendToHost("ready", { ownsBigPictureControls: true });
+theme.ready();

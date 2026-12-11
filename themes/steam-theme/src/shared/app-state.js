@@ -14,10 +14,7 @@ let sort = "playtime";
 let plugin = { gameId: "", requestId: "", status: "idle", blocks: [], error: "" };
 let requestSequence = 0;
 let favoritePending = false;
-
-function applyThemeScale() {
-  document.documentElement.style.setProperty("--theme-scale", String(state.textScale));
-}
+let selectionCommitTimer = 0;
 
 function selected() {
   return state.games.find((game) => game.id === selectedId) || null;
@@ -31,7 +28,7 @@ function render() {
 }
 
 function renderSelection() {
-  if (state.surface === "big-picture") renderBigPicture(true);
+  if (state.surface === "big-picture") renderBigPictureSelection();
   else renderLibrarySelection();
 }
 
@@ -40,7 +37,13 @@ function selectGame(id) {
   selectedId = id;
   plugin = { gameId: "", requestId: "", status: "idle", blocks: [], error: "" };
   renderSelection();
-  requestPlugins(false, true);
+  window.clearTimeout(selectionCommitTimer);
+  selectionCommitTimer = window.setTimeout(() => {
+    selectionCommitTimer = 0;
+    if (selectedId !== id) return;
+    if (state.surface === "big-picture") renderBigPicture(true);
+    requestPlugins(false, true);
+  }, 50);
 }
 
 function setView(nextView) {
@@ -83,13 +86,13 @@ function applyState(data) {
   const previousSelected = selectedId;
   state.surface = data.surface === "big-picture" ? "big-picture" : "library";
   state.textScale = Number(data.textScale) || 1;
-  // Keep the host setting as the user's preference; the theme adds its larger
-  // default only to the normal Library list view.
-  applyThemeScale();
+  // The runtime applies `--theme-scale` from the same message; the theme adds
+  // its larger default only to the normal Library list view.
   const preferenceScale = state.surface === "library" ? state.textScale / 1.2 : state.textScale;
   document.documentElement.dataset.uiScale =
     preferenceScale >= 1.7 ? "large" : preferenceScale >= 1.2 ? "compact" : "normal";
   state.busy = Boolean(data.busy);
+  document.documentElement.toggleAttribute("data-reduced-motion", data.reducedMotion === true);
   state.games = Array.isArray(data.games) ? data.games : [];
   if (!state.games.some((game) => game.id === selectedId)) {
     selectedId = state.games[0]?.id ?? "";

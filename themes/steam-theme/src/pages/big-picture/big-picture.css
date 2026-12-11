@@ -24,8 +24,8 @@
   background-size: cover;
   opacity: .68;
   transform: scale(1.02);
-  transition: opacity .5s ease;
-  will-change: opacity, transform;
+  transition: opacity .22s ease;
+  will-change: opacity;
 }
 
 .bpbg-next {
@@ -45,12 +45,18 @@
 }
 
 .bp.trailer-playing .bpbg {
-  animation: mock-trailer-drift 18s ease-in-out infinite alternate;
   opacity: .82;
 }
 
-.bp.trailer-off .bpbg {
-  opacity: .16;
+.bp-trailer-media {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: cover;
+  pointer-events: none;
 }
 
 .bp.trailer-playing:after {
@@ -297,14 +303,14 @@
   background-color: var(--steam-color-card-empty);
   background-position: center;
   background-repeat: no-repeat;
-  background-size: contain;
+  background-size: cover;
   color: var(--steam-color-white);
   overflow: hidden;
   opacity: .82;
   transition:
-    flex-basis 180ms cubic-bezier(.2,.75,.25,1),
-    width 180ms cubic-bezier(.2,.75,.25,1),
-    height 180ms cubic-bezier(.2,.75,.25,1),
+    flex-basis 120ms cubic-bezier(.2,.75,.25,1),
+    width 120ms cubic-bezier(.2,.75,.25,1),
+    height 120ms cubic-bezier(.2,.75,.25,1),
     transform var(--steam-motion-normal) var(--steam-motion-ease),
     opacity var(--steam-motion-fast) ease;
 }
@@ -344,7 +350,7 @@
 }
 
 .recent-card.selected:not(.has-banner) {
-  background-size: contain;
+  background-size: cover;
 }
 
 .recent-logo {
@@ -360,7 +366,6 @@
   object-fit: contain;
   object-position: right bottom;
   filter: drop-shadow(0 0.1429rem 0.5rem var(--steam-shadow-strong));
-  animation: bp-logo-in .45s ease both;
 }
 
 .recent-card.selected .recent-logo {
@@ -385,10 +390,6 @@
   position: relative;
   display: block;
   margin: .9rem 4vw 0;
-}
-
-.bp-info.bp-swap {
-  animation: bp-content-in .45s cubic-bezier(.22, .61, .36, 1) both;
 }
 
 .bp-game-title {
@@ -507,14 +508,14 @@
   vertical-align: middle;
 }
 
-.pad-shoulder-svg {
+.pn-shoulder-svg {
   width: clamp(2.8rem, 3vw, 3.3rem);
   height: clamp(2.2rem, 2.3vw, 2.6rem);
   display: block;
   overflow: visible;
 }
 
-.bp-tabs .pad-shoulder-svg {
+.bp-tabs .pn-shoulder-svg {
   width: clamp(2.8rem, 3vw, 3.3rem);
   height: clamp(2.2rem, 2.3vw, 2.6rem);
 }
@@ -540,7 +541,9 @@
 
 .bp-search-panel {
   box-sizing: border-box;
-  width: 95vw;
+  /* The runtime's default keyboard/search width; 95vw when the token is not
+     set. A theme changes the token, not each panel. */
+  width: min(var(--pn-keyboard-width), 100%);
   max-height: calc(100% - 1rem);
   overflow-y: auto;
   padding: clamp(.4rem, 1vw, 1.25rem);
@@ -592,7 +595,7 @@
 }
 
 .bp-search-keyboard-toggle svg,
-.bp-keyboard-icon {
+.pn-keyboard-icon {
   width: 1.5rem;
   height: 1.5rem;
   fill: none;
@@ -661,9 +664,9 @@
   flex-grow: 1.55;
 }
 
-.bp-key[data-key-action="shift"],
-.bp-key[data-key-action="caps"],
-.bp-key[data-key-action="enter"] {
+.bp-key[data-pn-key-action="shift"],
+.bp-key[data-pn-key-action="caps"],
+.bp-key[data-pn-key-action="enter"] {
   flex-grow: 2.2;
 }
 
@@ -686,13 +689,13 @@
   line-height: 1;
 }
 
-.bp-key-hint[data-hint-type] {
+.bp-key-hint[data-pn-key-hint] {
   min-width: 2rem;
   min-height: 2rem;
   font-size: 1.05rem;
 }
 
-.bp-key:has(.bp-key-hint[data-hint-type]) {
+.bp-key:has(.bp-key-hint[data-pn-key-hint]) {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -700,7 +703,7 @@
   padding-inline: .45rem;
 }
 
-.bp-key-hint[data-hint-type] {
+.bp-key-hint[data-pn-key-hint] {
   display: grid;
   place-items: center;
   position: static;
@@ -709,8 +712,8 @@
   padding: .08rem;
 }
 
-.bp-key-hint:has(.pad-svg),
-.bp-key-hint:has(.bp-keyboard-icon) {
+.bp-key-hint:has(.pn-pad-svg),
+.bp-key-hint:has(.pn-keyboard-icon) {
   display: grid;
   place-items: center;
   min-width: 1.7rem;
@@ -719,9 +722,9 @@
   background: transparent;
 }
 
-.bp-key-hint .pad-svg { width: 2rem; height: 2rem; }
-.bp-key-hint .pad-svg circle { fill: transparent; }
-.bp-key-hint .bp-keyboard-icon { width: 1.3rem; height: 1.3rem; }
+.bp-key-hint .pn-pad-svg { width: 2rem; height: 2rem; }
+.bp-key-hint .pn-pad-svg circle { fill: transparent; }
+.bp-key-hint .pn-keyboard-icon { width: 1.3rem; height: 1.3rem; }
 .bp-key.key-space .bp-key-hint { right: .35rem; }
 .bp-key.keyboard-close { flex-grow: 1.55; }
 .bp-key.keyboard-close {
@@ -741,9 +744,9 @@
   transform: none;
   background: transparent;
 }
-.bp-key.keyboard-close .bp-keyboard-icon { width: 1.8rem; height: 1.8rem; stroke: #fff; }
-.bp-key.keyboard-close .bp-key-controller-exit .pad-svg { width: 1.8rem; height: 1.8rem; }
-.bp-key[data-key-action="backspace"] { flex-grow: 2.5; font-size: 2.25rem; }
+.bp-key.keyboard-close .pn-keyboard-icon { width: 1.8rem; height: 1.8rem; stroke: #fff; }
+.bp-key.keyboard-close .bp-key-controller-exit .pn-pad-svg { width: 1.8rem; height: 1.8rem; }
+.bp-key[data-pn-key-action="backspace"] { flex-grow: 2.5; font-size: 2.25rem; }
 .bp-keyboard[hidden] { display: none; }
 
 .bp-key-row:last-child {
@@ -756,14 +759,14 @@
   flex-grow: 1;
 }
 
-.bp-key-row:last-child [data-key-action="left"],
-.bp-key-row:last-child [data-key-action="right"] {
+.bp-key-row:last-child [data-pn-key-action="left"],
+.bp-key-row:last-child [data-pn-key-action="right"] {
   color: #fff;
   font-size: 1.8rem;
   font-weight: 600;
 }
 
-.bp-key-row:last-child [data-key-action="left"] { font-size: 1.8rem; font-weight: 600; }
+.bp-key-row:last-child [data-pn-key-action="left"] { font-size: 1.8rem; font-weight: 600; }
 
 .bp-key.active {
   background: #424b55;
@@ -774,12 +777,13 @@
   background: #4b545e;
 }
 
+/* The selected key fills white and takes the theme's own ink, with no ring on
+   top of it, the way the Steam keyboard reads. */
 .bp-key:focus-visible,
 .bp-key:focus {
-  outline: 2px solid #fff;
-  outline-offset: -2px;
-  background: #f4f5f6;
-  color: #10151b;
+  outline: 0;
+  background: #fff;
+  color: var(--steam-color-big-picture-canvas, #10151b);
 }
 
 .bp-key:focus .bp-key-symbol { color: #59616a; }
@@ -843,7 +847,7 @@
   border-radius: 0.2143rem;
   background-color: var(--steam-color-card-empty);
   background-position: center;
-  background-size: contain;
+  background-size: cover;
   box-shadow: none;
 }
 
@@ -899,7 +903,7 @@
   pointer-events: none;
 }
 
-.pad-svg {
+.pn-pad-svg {
   width: clamp(1.8rem, 2.2vw, 2.5rem);
   height: clamp(1.8rem, 2.2vw, 2.5rem);
   flex: none;
@@ -1039,7 +1043,7 @@
   transition: transform var(--steam-motion-fast);
 }
 
-#controllerMenuBtn[aria-expanded="true"] .settings-chevron {
+.settings-row[aria-expanded="true"] .settings-chevron {
   transform: rotate(180deg);
 }
 

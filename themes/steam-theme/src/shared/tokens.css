@@ -100,8 +100,10 @@
   --steam-color-big-picture-hint: rgba(5, 9, 13, .76);
   --steam-color-big-picture-grid: rgba(4, 9, 15, .48);
 
-  /* Controller button colors. */
-  --steam-color-pad-face: #14181f;
+  /* Controller button colors. Big Picture draws a light disc with dark ink,
+     exactly like the Steam client; the face colors below are the ring inks. */
+  --steam-color-pad-face: #f4f5f6;
+  --steam-color-pad-ink: #10151b;
   --steam-color-xbox-a: #52c41a;
   --steam-color-xbox-b: #ff4d4f;
   --steam-color-xbox-x: #1890ff;
@@ -110,6 +112,24 @@
   --steam-color-ps-o: #f87171;
   --steam-color-ps-square: #f472b6;
   --steam-color-ps-triangle: #34d399;
+
+  /* Shared runtime tokens.
+   *
+   * The runtime draws the controller glyphs, the drawer, the on-screen keyboard,
+   * and the toast. Its `--pn-*` tokens are mapped onto this skin so the shared
+   * components look like the rest of the theme instead of a default skin.
+   */
+  --pn-pad-face: var(--steam-color-pad-face);
+  --pn-pad-glyph: var(--steam-color-pad-ink);
+  --pn-accent: var(--steam-color-accent);
+  --pn-surface: var(--steam-color-status);
+  --pn-surface-raised: var(--steam-color-surface-raised);
+  --pn-surface-hover: var(--steam-color-surface-hover);
+  --pn-border: var(--steam-color-border);
+  --pn-text: var(--steam-color-text);
+  --pn-text-muted: var(--steam-color-text-muted);
+  --pn-radius: var(--steam-radius-md);
+  --pn-motion: var(--steam-motion-fast);
 
   /* Spacing, corners, and motion. */
   --steam-space-3: .75rem;
@@ -121,4 +141,20 @@
   --steam-motion-normal: .26s;
   --steam-motion-expand: .28s;
   --steam-motion-ease: cubic-bezier(.22, 1, .36, 1);
+}
+
+/* Face buttons follow the chosen controller scheme, exactly as before. */
+:root[data-pad-scheme="playstation"] {
+  --pn-pad-accept: var(--steam-color-pad-ink);
+  --pn-pad-back: var(--steam-color-pad-ink);
+  --pn-pad-options: var(--steam-color-pad-ink);
+  --pn-pad-view: var(--steam-color-pad-ink);
+}
+
+:root,
+:root[data-pad-scheme="xbox"] {
+  --pn-pad-accept: var(--steam-color-pad-ink);
+  --pn-pad-back: var(--steam-color-pad-ink);
+  --pn-pad-options: var(--steam-color-pad-ink);
+  --pn-pad-view: var(--steam-color-pad-ink);
 }

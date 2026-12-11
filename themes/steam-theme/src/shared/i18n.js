@@ -1,10 +1,13 @@
 // Interface language and strings.
 //
-// The public bridge does not send the user's language, so the theme follows the
-// browser language. Every visible sentence lives here; screens call `S` and
-// never hard-code a label.
-const interfaceLanguage = (navigator.language || "en").toLowerCase().startsWith("pt") ? "pt" : "en";
-const locale = interfaceLanguage === "pt" ? "pt-BR" : "en";
+// The runtime follows the host language and publishes it in the state message.
+// The theme starts with the same value and swaps its table once the host
+// answers, so a mismatch between the OS and Playnux still renders correctly.
+// Every visible sentence lives here; screens call `S` and never hard-code a
+// label.
+const languageKey = () => (window.PlaynuxTheme.i18n.language() === "pt-BR" ? "pt" : "en");
+let interfaceLanguage = languageKey();
+let locale = interfaceLanguage === "pt" ? "pt-BR" : "en";
 
 const strings = {
   en: {
@@ -44,6 +47,7 @@ const strings = {
     list: "List",
     grid: "Grid",
     bigPicture: "Big Picture",
+    libraryTab: "Library",
     allGames: "All games",
     sortPlaytime: "Sort by hours played",
     sortName: "Name",
@@ -84,9 +88,11 @@ const strings = {
     retry: "Try again",
     noScores: "No scores for this game.",
     recentGames: "Recent games",
+    controls: "Controls",
     settingsTitle: "Theme controls",
     settingsDescription: "Choose the symbols shown in the navigation hints.",
     systemSettings: "Playnux settings",
+    exitBigPicture: "Exit Big Picture",
     profileLabel: "Player profile preview",
     trailerLabel: "Play trailer when opening the details",
     done: "Done",
@@ -140,6 +146,7 @@ const strings = {
     list: "Lista",
     grid: "Grade",
     bigPicture: "Big Picture",
+    libraryTab: "Biblioteca",
     allGames: "Todos os jogos",
     sortPlaytime: "Ordenar por horas jogadas",
     sortName: "Nome",
@@ -180,9 +187,11 @@ const strings = {
     retry: "Tentar novamente",
     noScores: "Sem pontuações para este jogo.",
     recentGames: "Jogos recentes",
+    controls: "Controles",
     settingsTitle: "Controles do tema",
     settingsDescription: "Escolha os símbolos exibidos nas dicas de navegação.",
     systemSettings: "Configurações do Playnux",
+    exitBigPicture: "Sair do Big Picture",
     profileLabel: "Prévia do perfil do jogador",
     trailerLabel: "Reproduzir trailer ao abrir os detalhes",
     done: "Concluído",
@@ -201,4 +210,15 @@ const strings = {
   },
 };
 
-const S = strings[interfaceLanguage];
+let S = strings[interfaceLanguage];
+
+// applyLanguage follows the host language. It answers true when the table
+// changed, so the caller re-renders the visible labels.
+function applyLanguage() {
+  const next = languageKey();
+  if (next === interfaceLanguage) return false;
+  interfaceLanguage = next;
+  locale = next === "pt" ? "pt-BR" : "en";
+  S = strings[next];
+  return true;
+}

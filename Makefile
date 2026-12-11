@@ -4,7 +4,7 @@ GO_TAGS ?= gtk3,production
 
 PLUGINS := steam epic gog xbox emulation igdb steamgriddb protondb anticheat
 # Themes contain plugin.json and frontend assets.
-THEMES := steam-theme playnite-light
+THEMES := steam-theme
 
 .PHONY: all check dist themes build-steam-theme clean
 

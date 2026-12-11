@@ -33,6 +33,28 @@ src/
 │                        events.js, controller.js, localize.js, big-picture.css
 ```
 
+## What the runtime already owns
+
+`window.PlaynuxTheme` (served by Playnux at `/theme-runtime/v1/`) owns the parts
+that are not this theme's design:
+
+| Runtime member | Used by |
+| --- | --- |
+| `bridge` | `shared/bridge.js` — ready handshake, state, actions, preferences |
+| `i18n` | `shared/i18n.js` — host language and locale |
+| `input` | `pages/big-picture/controller.js` — pad and keyboard actions |
+| `nav` | `pages/big-picture/controller.js` — grid walk and focus helpers |
+| `glyphs` | `pages/big-picture/hints.js` — footer hints and shoulder symbols |
+| `keyboard` | `pages/big-picture/events.js` — on-screen keyboard |
+| `settings` | `pages/big-picture/events.js` — settings drawer |
+| `data` | `shared/game-filter.js`, `format.js`, `primary-action.js`, `dom.js`; artwork URL selection, thumbnail loading, and original-image fallback |
+| `ui` | `shared/ui.js` — status notice and clock |
+
+A new theme never has to rewrite those. `search` is also available for the Big
+Picture search overlay (open, filter, submit, close, and clearing the query on
+close); this theme keeps its own because of the custom caret and the crossfade
+between the shelf and the grid.
+
 ## Rules
 
 - A screen owns its markup, renderers, events, labels, and styles. Shared code
@@ -41,6 +63,8 @@ src/
   Picture chrome uses rem/em so it grows with the host setting.
 - A color, radius, or motion value is a token in `tokens.css`. A screen never
   repeats a palette literal.
+- Do not copy a helper the runtime already exports. `src/shared/` only adapts a
+  runtime member to this theme's state or vocabulary.
 - Every string is in `i18n.js`. Renderers insert untrusted game text with
   `textContent`, never `innerHTML`.
 - `build-theme.mjs` concatenates files in dependency order. Add a new file there
