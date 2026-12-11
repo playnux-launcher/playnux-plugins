@@ -26,17 +26,17 @@ Everything else lives in this repository:
 | `stores/`, `metadata/` | The domain code of each plugin, one package per plugin. |
 | `shared/heroic/` | Go code two or more plugins share: Heroic and Legendary libraries, Proton folders, launch URIs. |
 | `themes/<id>/` | A theme package with a frontend entry or palette stylesheet; [`themes/README.md`](themes/README.md) is the index. |
-| `examples/` | Teaching plugins that are not part of `dist/`; `plugin-connection` shows the full Core link. |
-| `docs/` | Guides; start with [`PLUGIN-CONNECTION.md`](docs/PLUGIN-CONNECTION.md). |
+| `docs/` | Repository-specific documentation. Plugin contracts and examples live in [Playnux-SDK](../Playnux-SDK/README.md). |
 
 ## How a plugin talks to the Core
 
 A plugin never imports the database, the window, or Wails. It implements an
 interface, returns data or a command, and the Core persists, renders, or executes
-it. [`examples/plugin-connection`](examples/plugin-connection/) is a runnable
-plugin that shows the whole path: manifest, settings, a filesystem request, and
-compatibility fields rendered on a game. The complete guide, including store and
-metadata skeletons, is [`docs/PLUGIN-CONNECTION.md`](docs/PLUGIN-CONNECTION.md).
+it. The runnable connection example, including manifest, settings, filesystem
+requests, and compatibility fields, lives in
+[`Playnux-SDK/templates/example-connection`](../Playnux-SDK/templates/example-connection/).
+The SDK's [`Plugin connection guide`](../Playnux-SDK/docs/PLUGIN-CONNECTION.md)
+covers the full path, along with store and metadata examples.
 
 ## Entry points and `cmd/`
 
@@ -100,6 +100,8 @@ version you are targeting, because a `.so` built with another toolchain does
 not load. The official Linux app uses
 `-tags gtk3,production`, so `GO_TAGS` in the Makefile defaults to it; a plugin
 built without those tags is rejected even when the source code is identical.
+`VERSION` at the repository root is embedded directly by the shared manifest
+helper and is the single package-version source for the official plugins.
 `make dist` also prints the Go manifest to `plugin.json` so the catalog package
 carries the same data as the code.
 

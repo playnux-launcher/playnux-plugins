@@ -11,7 +11,8 @@ from the host and draws the library and, optionally, Big Picture.
 
 The contracts and the runnable examples live in the SDK:
 [`docs/THEMES.md`](../../Playnux-SDK/docs/THEMES.md) is normative, and
-[`templates/`](../../Playnux-SDK/templates/) has three starting points.
+[`templates/`](../../Playnux-SDK/templates/) has the SDK's theme starters and
+complete examples.
 
 ## What a theme package contains
 
