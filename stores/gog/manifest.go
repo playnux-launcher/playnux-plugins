@@ -10,7 +10,7 @@ func (p *Provider) Manifest() pluginapi.Manifest {
 		APIVersion:  pluginapi.SupportedAPIVersion,
 		ID:          "gog",
 		Name:        "GOG",
-		Version:     plugins.Version(),
+		Version:     plugins.Version("gog"),
 		Description: "GOG library through Heroic and web sign-in.",
 		Kind:        pluginapi.KindStore,
 		Capabilities: []pluginapi.Capability{

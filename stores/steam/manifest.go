@@ -12,7 +12,7 @@ func (p *Provider) Manifest() pluginapi.Manifest {
 		APIVersion:  pluginapi.SupportedAPIVersion,
 		ID:          "steam",
 		Name:        "Steam",
-		Version:     plugins.Version(),
+		Version:     plugins.Version("steam"),
 		Description: "Local Steam library and web sign-in.",
 		Kind:        pluginapi.KindStore,
 		Capabilities: []pluginapi.Capability{

@@ -10,7 +10,7 @@ func (p *Provider) Manifest() pluginapi.Manifest {
 		APIVersion:  pluginapi.SupportedAPIVersion,
 		ID:          "xbox",
 		Name:        "Xbox",
-		Version:     plugins.Version(),
+		Version:     plugins.Version("xbox"),
 		Description: "Xbox library through Microsoft Store.",
 		Kind:        pluginapi.KindStore,
 		Capabilities: []pluginapi.Capability{

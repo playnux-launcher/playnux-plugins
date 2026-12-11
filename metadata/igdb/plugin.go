@@ -26,7 +26,7 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 		APIVersion:  pluginapi.SupportedAPIVersion,
 		ID:          "igdb",
 		Name:        "IGDB",
-		Version:     plugins.Version(),
+		Version:     plugins.Version("igdb"),
 		Description: "Synopsis, dates, genres, companies, ratings, and trailers from IGDB.",
 		Kind:        pluginapi.KindMetadata,
 		Capabilities: []pluginapi.Capability{

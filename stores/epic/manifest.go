@@ -10,7 +10,7 @@ func (p *Provider) Manifest() pluginapi.Manifest {
 		APIVersion:  pluginapi.SupportedAPIVersion,
 		ID:          "epic",
 		Name:        "Epic Games",
-		Version:     plugins.Version(),
+		Version:     plugins.Version("epic"),
 		Description: "Epic library through Heroic/Legendary and web sign-in.",
 		Kind:        pluginapi.KindStore,
 		Capabilities: []pluginapi.Capability{

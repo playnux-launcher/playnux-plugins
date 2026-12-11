@@ -100,8 +100,10 @@ version you are targeting, because a `.so` built with another toolchain does
 not load. The official Linux app uses
 `-tags gtk3,production`, so `GO_TAGS` in the Makefile defaults to it; a plugin
 built without those tags is rejected even when the source code is identical.
-`VERSION` at the repository root is embedded directly by the shared manifest
-helper and is the single package-version source for the official plugins.
+`plugin-versions.json` at the repository root is the version source for each
+official plugin. Bump only the entries for packages that changed; the shared
+manifest helper embeds the file so the Go manifest and packaged `plugin.json`
+stay in sync.
 `make dist` also prints the Go manifest to `plugin.json` so the catalog package
 carries the same data as the code.
 

@@ -30,7 +30,7 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 		APIVersion:  pluginapi.SupportedAPIVersion,
 		ID:          pluginID,
 		Name:        "ProtonDB",
-		Version:     plugins.Version(),
+		Version:     plugins.Version("protondb"),
 		Description: "Community reports and the best Proton version for Steam games.",
 		Kind:        pluginapi.KindCompatibility,
 		Capabilities: []pluginapi.Capability{
