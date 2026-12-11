@@ -1,13 +1,16 @@
 package epic
 
-import "github.com/playnux/core/pluginapi"
+import (
+	"github.com/playnux/core/pluginapi"
+	plugins "github.com/playnux/plugins"
+)
 
 func (p *Provider) Manifest() pluginapi.Manifest {
 	return pluginapi.Manifest{
 		APIVersion:  pluginapi.SupportedAPIVersion,
 		ID:          "epic",
 		Name:        "Epic Games",
-		Version:     "0.1.0-alpha",
+		Version:     plugins.Version(),
 		Description: "Epic library through Heroic/Legendary and web sign-in.",
 		Kind:        pluginapi.KindStore,
 		Capabilities: []pluginapi.Capability{

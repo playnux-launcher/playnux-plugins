@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/playnux/core/pluginapi"
+	plugins "github.com/playnux/plugins"
 )
 
 // pluginID is the id the plugin registers with in the Core.
@@ -37,7 +38,7 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 		APIVersion:  pluginapi.SupportedAPIVersion,
 		ID:          pluginID,
 		Name:        "Anti-Cheat",
-		Version:     "0.1.0-alpha",
+		Version:     plugins.Version(),
 		Description: "Anti-cheat status on Linux for PC games.",
 		Kind:        pluginapi.KindCompatibility,
 		Capabilities: []pluginapi.Capability{

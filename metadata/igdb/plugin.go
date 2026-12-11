@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/playnux/core/pluginapi"
+	plugins "github.com/playnux/plugins"
 )
 
 // Plugin adapts the IGDB client to the Core metadata contract.
@@ -25,7 +26,7 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 		APIVersion:  pluginapi.SupportedAPIVersion,
 		ID:          "igdb",
 		Name:        "IGDB",
-		Version:     "0.1.0-alpha",
+		Version:     plugins.Version(),
 		Description: "Synopsis, dates, genres, companies, ratings, and trailers from IGDB.",
 		Kind:        pluginapi.KindMetadata,
 		Capabilities: []pluginapi.Capability{

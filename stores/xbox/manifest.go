@@ -1,13 +1,16 @@
 package xbox
 
-import "github.com/playnux/core/pluginapi"
+import (
+	"github.com/playnux/core/pluginapi"
+	plugins "github.com/playnux/plugins"
+)
 
 func (p *Provider) Manifest() pluginapi.Manifest {
 	return pluginapi.Manifest{
 		APIVersion:  pluginapi.SupportedAPIVersion,
 		ID:          "xbox",
 		Name:        "Xbox",
-		Version:     "0.1.0-alpha",
+		Version:     plugins.Version(),
 		Description: "Xbox library through Microsoft Store.",
 		Kind:        pluginapi.KindStore,
 		Capabilities: []pluginapi.Capability{

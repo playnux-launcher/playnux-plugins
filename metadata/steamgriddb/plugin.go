@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/playnux/core/pluginapi"
+	plugins "github.com/playnux/plugins"
 )
 
 // Plugin adapts the SteamGridDB client to the Core metadata contract and to
@@ -25,7 +26,7 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 		APIVersion:  pluginapi.SupportedAPIVersion,
 		ID:          "steamgriddb",
 		Name:        "SteamGridDB",
-		Version:     "0.1.0-alpha",
+		Version:     plugins.Version(),
 		Description: "Covers, backgrounds, logos, and icons from SteamGridDB.",
 		Kind:        pluginapi.KindMetadata,
 		Capabilities: []pluginapi.Capability{
