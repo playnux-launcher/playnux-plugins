@@ -7,7 +7,7 @@ from the host and draws the library and, optionally, Big Picture.
 
 | Folder | Surface | What it is |
 | --- | --- | --- |
-| [`steam-theme/`](steam-theme/) | both | The reference theme: Steam-style List, Grid, and Big Picture. Plain JS with a source tree and a build script. |
+| [`steam-theme/`](steam-theme/) | both | Experimental alpha. Incomplete and excluded from release packages; build locally with `make themes` to test. |
 
 The contracts and the runnable examples live in the SDK:
 [`docs/THEMES.md`](../../Playnux-SDK/docs/THEMES.md) is normative, and

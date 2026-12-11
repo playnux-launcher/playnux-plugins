@@ -7,7 +7,7 @@ func (p *Provider) Manifest() pluginapi.Manifest {
 		APIVersion:  pluginapi.SupportedAPIVersion,
 		ID:          "emulation",
 		Name:        "Emulation",
-		Version:     "1.0.0",
+		Version:     "0.1.0-alpha",
 		Description: "Emulator catalog and ROM folders.",
 		Kind:        pluginapi.KindStore,
 		Capabilities: []pluginapi.Capability{

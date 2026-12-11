@@ -152,9 +152,9 @@ into `~/.local/share/playnux/themes/<id>/` with `plugin.json` and the assets it
 declares. Theme ids share the namespace with plugins, so `steam` is the store
 and `steam-theme` is the theme. A theme applies without restarting.
 
-Only `steam-theme` is packaged here: it is the single entry in `THEMES` in the
-`Makefile`, and both `make dist` and `make themes` copy it to
-`dist/steam-theme/`. The built-in Playnux Dark theme (`theme-playnite-dark`)
+`steam-theme` is still alpha and is not included in release packages. `make
+themes` builds it to `dist/steam-theme/` for local testing; `make dist` includes
+only entries in `RELEASE_THEMES`. The built-in Playnux Dark theme (`theme-playnite-dark`)
 ships inside the application, not in this repository; Playnite Light is not
 distributed here either. Big Picture Cinema is no longer packaged, because the
 built-in Big Picture now carries its larger-cover tuning: a folder left under

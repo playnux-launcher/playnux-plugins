@@ -3,8 +3,9 @@
 GO_TAGS ?= gtk3,production
 
 PLUGINS := steam epic gog xbox emulation igdb steamgriddb protondb anticheat
-# Themes contain plugin.json and frontend assets.
+# All themes can be built for local testing; only RELEASE_THEMES ship in a release.
 THEMES := steam-theme
+RELEASE_THEMES :=
 
 .PHONY: all check dist themes build-steam-theme clean
 
@@ -15,7 +16,7 @@ check:
 
 # The .so must be built with the same Go toolchain and flags as the app:
 # `plugin.Open` compares package hashes, and -trimpath changes them.
-dist: build-steam-theme
+dist:
 	@rm -rf dist
 	@for id in $(PLUGINS); do \
 		echo "▶ $$id"; \
@@ -23,7 +24,7 @@ dist: build-steam-theme
 		go run "./cmd/$$id" --manifest > "dist/$$id/plugin.json" || exit 1; \
 		go build -tags "$(GO_TAGS)" -buildmode=plugin -o "dist/$$id/plugin.so" "./cmd/$$id" || exit 1; \
 	done
-	@for id in $(THEMES); do \
+	@for id in $(RELEASE_THEMES); do \
 		echo "▶ theme $$id"; \
 		mkdir -p "dist/$$id"; \
 		cp -R "themes/$$id/." "dist/$$id/" || exit 1; \

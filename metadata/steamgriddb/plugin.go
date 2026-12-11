@@ -25,7 +25,7 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 		APIVersion:  pluginapi.SupportedAPIVersion,
 		ID:          "steamgriddb",
 		Name:        "SteamGridDB",
-		Version:     "1.0.0",
+		Version:     "0.1.0-alpha",
 		Description: "Covers, backgrounds, logos, and icons from SteamGridDB.",
 		Kind:        pluginapi.KindMetadata,
 		Capabilities: []pluginapi.Capability{
