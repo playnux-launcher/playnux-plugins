@@ -6,7 +6,10 @@ let readyOnly = false;
 let railSort = "name";
 const collapsedRailGroups = new Set();
 const railGameRows = new Map();
+let backgroundArtworkRequestID = 0;
 let railArtworkObserver = null;
+let backgroundArtworkObserver = null;
+const pendingBackgroundArtwork = new WeakMap();
 
 function railGamesList() {
   const filtered = state.games.filter((game) => {
@@ -17,8 +20,8 @@ function railGamesList() {
   return sortedGames(filtered, railSort);
 }
 
-function thumbnailURL(sourceUrl, role) {
-  return artworkThumbnailURL(sourceUrl, role);
+function thumbnailURL(sourceUrl, role, elementNode) {
+  return artworkThumbnailURL(sourceUrl, role, elementNode);
 }
 
 function loadImageArtwork(image, sourceUrl, role, onFailure) {
@@ -28,18 +31,29 @@ function loadImageArtwork(image, sourceUrl, role, onFailure) {
 function setBackgroundArtwork(node, sourceUrl, role) {
   const source = safeArtworkURL(sourceUrl);
   if (node.dataset.artworkSource === source
-    && (node.dataset.thumbnailPending === "true" || node.style.backgroundImage)) return;
+    && (node.dataset.thumbnailPending === "true"
+      || (node.style.backgroundImage && node.dataset.artworkOptimized !== "false"))) return;
   node.dataset.artworkSource = source;
+  node.dataset.artworkOptimized = "false";
+  const requestID = String(++backgroundArtworkRequestID);
+  node.dataset.artworkRequest = requestID;
   delete node.dataset.thumbnailPending;
   if (!source) {
+    pendingBackgroundArtwork.delete(node);
+    backgroundArtworkObserver?.unobserve(node);
     setArtwork(node, "");
     return;
   }
-  const thumbnail = thumbnailURL(source, role);
+  const thumbnail = thumbnailURL(source, role, node);
+  node.dataset.artworkURL = thumbnail;
   if (thumbnail === source) {
-    setArtwork(node, source);
+    setArtwork(node, "");
+    pendingBackgroundArtwork.set(node, { source, role });
+    observeBackgroundArtwork(node);
     return;
   }
+  pendingBackgroundArtwork.set(node, { source, role });
+  observeBackgroundArtwork(node);
 
   // CSS backgrounds have no error event. Probe the optimized local file once,
   // then let the browser reuse its HTTP cache for the visible background.
@@ -47,17 +61,40 @@ function setBackgroundArtwork(node, sourceUrl, role) {
   probe.decoding = "async";
   probe.fetchPriority = "high";
   probe.onload = () => {
-    if (node.dataset.artworkSource !== source) return;
+    if (node.dataset.artworkSource !== source || node.dataset.artworkRequest !== requestID) return;
     delete node.dataset.thumbnailPending;
+    node.dataset.artworkOptimized = "true";
     setArtwork(node, thumbnail);
   };
   probe.onerror = () => {
-    if (node.dataset.artworkSource !== source) return;
+    if (node.dataset.artworkSource !== source || node.dataset.artworkRequest !== requestID) return;
     delete node.dataset.thumbnailPending;
+    node.dataset.artworkOptimized = "true";
     setArtwork(node, source);
   };
   node.dataset.thumbnailPending = "true";
   probe.src = thumbnail;
+}
+
+function observeBackgroundArtwork(node) {
+  backgroundArtworkObserver ??= new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const target = entry.target;
+      const pending = pendingBackgroundArtwork.get(target);
+      if (!pending) continue;
+      if (!target.isConnected) {
+        pendingBackgroundArtwork.delete(target);
+        backgroundArtworkObserver?.unobserve(target);
+        continue;
+      }
+      const desired = thumbnailURL(pending.source, pending.role, target);
+      if (desired === target.dataset.artworkURL) continue;
+      target.dataset.artworkOptimized = "false";
+      delete target.dataset.thumbnailPending;
+      setBackgroundArtwork(target, pending.source, pending.role);
+    }
+  });
+  backgroundArtworkObserver.observe(node);
 }
 
 function iconNode(game) {
@@ -500,24 +537,30 @@ function renderPlugins() {
     node.append(element("p", "plugin-note", plugin.error || S.pluginsError));
     const retry = element("button", "soft", S.retry);
     retry.type = "button";
-    retry.addEventListener("click", () => requestPlugins(true));
+    retry.addEventListener("click", () => requestGameData(true));
     node.append(retry);
     return;
   }
-  const blocks = plugin.blocks || [];
-  if (!blocks.length) {
+  const namespaces = Object.entries(plugin.data?.plugins || {});
+  if (!namespaces.length) {
     node.append(element("p", "plugin-note", S.noPlugins));
     return;
   }
-  for (const block of blocks) {
+  for (const [namespace, data] of namespaces) {
     const card = element("div", "plugin-block");
-    card.append(element("strong", "", block.name || block.plugin_id || ""));
-    if (block.error) card.append(element("p", "plugin-note", block.error));
-    const blockId = String(block.plugin_id || "").toLowerCase();
-    const fields = [...(block.fields || [])].sort((left, right) => (Number(left.priority) || 0) - (Number(right.priority) || 0));
+    card.append(element("strong", "", data.name || namespace));
+    if (data.expiresAt && Date.parse(data.expiresAt) <= Date.now() && data.checkedAt) {
+      card.append(element("p", "plugin-note", `${S.savedReport} ${new Date(data.checkedAt).toLocaleDateString()}`));
+    }
+    const definitions = data.definition || [];
+    const fields = definitions
+      .filter((definition) => !definition.entity || definition.entity === "game")
+      .filter((definition) => Object.hasOwn(data.fields || {}, definition.key))
+      .sort((left, right) => (Number(left.priority) || 0) - (Number(right.priority) || 0))
+      .map((definition) => ({ ...definition, value: data.fields[definition.key] }));
     let rendered = 0;
     for (const field of fields) {
-      const row = pluginFieldRow(field, blockId);
+      const row = pluginFieldRow(field, String(namespace).toLowerCase());
       if (row) {
         card.append(row);
         rendered++;

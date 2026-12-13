@@ -11,7 +11,7 @@ let view = readPreference(VIEW_PREFERENCE_KEY, "list");
 let filter = "all";
 let query = "";
 let sort = "playtime";
-let plugin = { gameId: "", requestId: "", status: "idle", blocks: [], error: "" };
+let plugin = { gameId: "", requestId: "", status: "idle", data: null, error: "" };
 let requestSequence = 0;
 let favoritePending = false;
 let selectionCommitTimer = 0;
@@ -35,14 +35,14 @@ function renderSelection() {
 function selectGame(id) {
   if (!id || id === selectedId) return;
   selectedId = id;
-  plugin = { gameId: "", requestId: "", status: "idle", blocks: [], error: "" };
+  plugin = { gameId: "", requestId: "", status: "idle", data: null, error: "" };
   renderSelection();
   window.clearTimeout(selectionCommitTimer);
   selectionCommitTimer = window.setTimeout(() => {
     selectionCommitTimer = 0;
     if (selectedId !== id) return;
     if (state.surface === "big-picture") renderBigPicture(true);
-    requestPlugins(false, true);
+    requestGameData(false, true);
   }, 50);
 }
 
@@ -52,31 +52,32 @@ function setView(nextView) {
   render();
 }
 
-function requestPlugins(force, selectionOnly = false) {
+function requestGameData(force, selectionOnly = false) {
   const game = selected();
   if (!game) {
-    plugin = { gameId: "", requestId: "", status: "empty", blocks: [], error: "" };
+    plugin = { gameId: "", requestId: "", status: "empty", data: null, error: "" };
     if (selectionOnly) renderPluginData();
     else render();
     return;
   }
   if (!force && plugin.gameId === game.id && plugin.status !== "idle") return;
   const requestId = `steam-${++requestSequence}`;
-  plugin = { gameId: game.id, requestId, status: "loading", blocks: [], error: "" };
+  plugin = { gameId: game.id, requestId, status: "loading", data: null, error: "" };
   if (selectionOnly) renderPluginData();
   else render();
-  sendToHost("request", { request: "gamePlugins", gameId: game.id, requestId });
+  void theme.getGameData(game.id)
+    .then((data) => applyGameData({ gameId: game.id, requestId, data }))
+    .catch((error) => applyGameData({ gameId: game.id, requestId, error: String(error?.message || error) }));
 }
 
-function applyPlugins(data) {
+function applyGameData(data) {
   if (data.gameId !== selectedId || data.requestId !== plugin.requestId) return;
-  const blocks = Array.isArray(data.blocks) ? data.blocks : [];
   plugin = {
     gameId: data.gameId,
     requestId: data.requestId,
-    status: data.status === "error" ? "error" : blocks.length ? "ready" : "empty",
-    blocks,
-    error: data.status === "error" ? (data.error || "") : "",
+    status: data.error ? "error" : "ready",
+    data: data.data || null,
+    error: data.error || "",
   };
   renderPluginData();
 }
@@ -98,15 +99,15 @@ function applyState(data) {
     selectedId = state.games[0]?.id ?? "";
   }
   if (state.surface !== previousSurface) {
-    plugin = { gameId: "", requestId: "", status: "idle", blocks: [], error: "" };
+    plugin = { gameId: "", requestId: "", status: "idle", data: null, error: "" };
     if (state.surface === "big-picture") resetBigPictureView();
   }
   render();
   syncSurface();
   if (selectedId !== previousSelected || state.surface !== previousSurface) {
-    requestPlugins();
+    requestGameData(false);
   } else if (!selectedId) {
-    plugin = { gameId: "", requestId: "", status: "empty", blocks: [], error: "" };
+    plugin = { gameId: "", requestId: "", status: "empty", data: null, error: "" };
     render();
   }
 }

@@ -85,6 +85,7 @@ const strings = {
     loadingPlugins: "Loading plugin data…",
     noPlugins: "No plugin data for this game.",
     pluginsError: "The plugin data could not be loaded.",
+    savedReport: "Saved report from",
     retry: "Try again",
     noScores: "No scores for this game.",
     recentGames: "Recent games",
@@ -184,6 +185,7 @@ const strings = {
     loadingPlugins: "Carregando dados dos plugins…",
     noPlugins: "Nenhum dado de plugin para este jogo.",
     pluginsError: "Não foi possível carregar os dados dos plugins.",
+    savedReport: "Relatório salvo em",
     retry: "Tentar novamente",
     noScores: "Sem pontuações para este jogo.",
     recentGames: "Jogos recentes",
@@ -330,7 +332,6 @@ function sendToHost(type, payload = {}) {
     theme.action(action, gameId, extra);
     return;
   }
-  if (type === "request") theme.requestPlugins(payload.gameId, payload.requestId);
 }
 
 function sendAction(action, gameId) {
@@ -422,7 +423,7 @@ let view = readPreference(VIEW_PREFERENCE_KEY, "list");
 let filter = "all";
 let query = "";
 let sort = "playtime";
-let plugin = { gameId: "", requestId: "", status: "idle", blocks: [], error: "" };
+let plugin = { gameId: "", requestId: "", status: "idle", data: null, error: "" };
 let requestSequence = 0;
 let favoritePending = false;
 let selectionCommitTimer = 0;
@@ -446,14 +447,14 @@ function renderSelection() {
 function selectGame(id) {
   if (!id || id === selectedId) return;
   selectedId = id;
-  plugin = { gameId: "", requestId: "", status: "idle", blocks: [], error: "" };
+  plugin = { gameId: "", requestId: "", status: "idle", data: null, error: "" };
   renderSelection();
   window.clearTimeout(selectionCommitTimer);
   selectionCommitTimer = window.setTimeout(() => {
     selectionCommitTimer = 0;
     if (selectedId !== id) return;
     if (state.surface === "big-picture") renderBigPicture(true);
-    requestPlugins(false, true);
+    requestGameData(false, true);
   }, 50);
 }
 
@@ -463,31 +464,32 @@ function setView(nextView) {
   render();
 }
 
-function requestPlugins(force, selectionOnly = false) {
+function requestGameData(force, selectionOnly = false) {
   const game = selected();
   if (!game) {
-    plugin = { gameId: "", requestId: "", status: "empty", blocks: [], error: "" };
+    plugin = { gameId: "", requestId: "", status: "empty", data: null, error: "" };
     if (selectionOnly) renderPluginData();
     else render();
     return;
   }
   if (!force && plugin.gameId === game.id && plugin.status !== "idle") return;
   const requestId = `steam-${++requestSequence}`;
-  plugin = { gameId: game.id, requestId, status: "loading", blocks: [], error: "" };
+  plugin = { gameId: game.id, requestId, status: "loading", data: null, error: "" };
   if (selectionOnly) renderPluginData();
   else render();
-  sendToHost("request", { request: "gamePlugins", gameId: game.id, requestId });
+  void theme.getGameData(game.id)
+    .then((data) => applyGameData({ gameId: game.id, requestId, data }))
+    .catch((error) => applyGameData({ gameId: game.id, requestId, error: String(error?.message || error) }));
 }
 
-function applyPlugins(data) {
+function applyGameData(data) {
   if (data.gameId !== selectedId || data.requestId !== plugin.requestId) return;
-  const blocks = Array.isArray(data.blocks) ? data.blocks : [];
   plugin = {
     gameId: data.gameId,
     requestId: data.requestId,
-    status: data.status === "error" ? "error" : blocks.length ? "ready" : "empty",
-    blocks,
-    error: data.status === "error" ? (data.error || "") : "",
+    status: data.error ? "error" : "ready",
+    data: data.data || null,
+    error: data.error || "",
   };
   renderPluginData();
 }
@@ -509,15 +511,15 @@ function applyState(data) {
     selectedId = state.games[0]?.id ?? "";
   }
   if (state.surface !== previousSurface) {
-    plugin = { gameId: "", requestId: "", status: "idle", blocks: [], error: "" };
+    plugin = { gameId: "", requestId: "", status: "idle", data: null, error: "" };
     if (state.surface === "big-picture") resetBigPictureView();
   }
   render();
   syncSurface();
   if (selectedId !== previousSelected || state.surface !== previousSurface) {
-    requestPlugins();
+    requestGameData(false);
   } else if (!selectedId) {
-    plugin = { gameId: "", requestId: "", status: "empty", blocks: [], error: "" };
+    plugin = { gameId: "", requestId: "", status: "empty", data: null, error: "" };
     render();
   }
 }
@@ -549,7 +551,10 @@ let readyOnly = false;
 let railSort = "name";
 const collapsedRailGroups = new Set();
 const railGameRows = new Map();
+let backgroundArtworkRequestID = 0;
 let railArtworkObserver = null;
+let backgroundArtworkObserver = null;
+const pendingBackgroundArtwork = new WeakMap();
 
 function railGamesList() {
   const filtered = state.games.filter((game) => {
@@ -560,8 +565,8 @@ function railGamesList() {
   return sortedGames(filtered, railSort);
 }
 
-function thumbnailURL(sourceUrl, role) {
-  return artworkThumbnailURL(sourceUrl, role);
+function thumbnailURL(sourceUrl, role, elementNode) {
+  return artworkThumbnailURL(sourceUrl, role, elementNode);
 }
 
 function loadImageArtwork(image, sourceUrl, role, onFailure) {
@@ -571,18 +576,29 @@ function loadImageArtwork(image, sourceUrl, role, onFailure) {
 function setBackgroundArtwork(node, sourceUrl, role) {
   const source = safeArtworkURL(sourceUrl);
   if (node.dataset.artworkSource === source
-    && (node.dataset.thumbnailPending === "true" || node.style.backgroundImage)) return;
+    && (node.dataset.thumbnailPending === "true"
+      || (node.style.backgroundImage && node.dataset.artworkOptimized !== "false"))) return;
   node.dataset.artworkSource = source;
+  node.dataset.artworkOptimized = "false";
+  const requestID = String(++backgroundArtworkRequestID);
+  node.dataset.artworkRequest = requestID;
   delete node.dataset.thumbnailPending;
   if (!source) {
+    pendingBackgroundArtwork.delete(node);
+    backgroundArtworkObserver?.unobserve(node);
     setArtwork(node, "");
     return;
   }
-  const thumbnail = thumbnailURL(source, role);
+  const thumbnail = thumbnailURL(source, role, node);
+  node.dataset.artworkURL = thumbnail;
   if (thumbnail === source) {
-    setArtwork(node, source);
+    setArtwork(node, "");
+    pendingBackgroundArtwork.set(node, { source, role });
+    observeBackgroundArtwork(node);
     return;
   }
+  pendingBackgroundArtwork.set(node, { source, role });
+  observeBackgroundArtwork(node);
 
   // CSS backgrounds have no error event. Probe the optimized local file once,
   // then let the browser reuse its HTTP cache for the visible background.
@@ -590,17 +606,40 @@ function setBackgroundArtwork(node, sourceUrl, role) {
   probe.decoding = "async";
   probe.fetchPriority = "high";
   probe.onload = () => {
-    if (node.dataset.artworkSource !== source) return;
+    if (node.dataset.artworkSource !== source || node.dataset.artworkRequest !== requestID) return;
     delete node.dataset.thumbnailPending;
+    node.dataset.artworkOptimized = "true";
     setArtwork(node, thumbnail);
   };
   probe.onerror = () => {
-    if (node.dataset.artworkSource !== source) return;
+    if (node.dataset.artworkSource !== source || node.dataset.artworkRequest !== requestID) return;
     delete node.dataset.thumbnailPending;
+    node.dataset.artworkOptimized = "true";
     setArtwork(node, source);
   };
   node.dataset.thumbnailPending = "true";
   probe.src = thumbnail;
+}
+
+function observeBackgroundArtwork(node) {
+  backgroundArtworkObserver ??= new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const target = entry.target;
+      const pending = pendingBackgroundArtwork.get(target);
+      if (!pending) continue;
+      if (!target.isConnected) {
+        pendingBackgroundArtwork.delete(target);
+        backgroundArtworkObserver?.unobserve(target);
+        continue;
+      }
+      const desired = thumbnailURL(pending.source, pending.role, target);
+      if (desired === target.dataset.artworkURL) continue;
+      target.dataset.artworkOptimized = "false";
+      delete target.dataset.thumbnailPending;
+      setBackgroundArtwork(target, pending.source, pending.role);
+    }
+  });
+  backgroundArtworkObserver.observe(node);
 }
 
 function iconNode(game) {
@@ -1043,24 +1082,30 @@ function renderPlugins() {
     node.append(element("p", "plugin-note", plugin.error || S.pluginsError));
     const retry = element("button", "soft", S.retry);
     retry.type = "button";
-    retry.addEventListener("click", () => requestPlugins(true));
+    retry.addEventListener("click", () => requestGameData(true));
     node.append(retry);
     return;
   }
-  const blocks = plugin.blocks || [];
-  if (!blocks.length) {
+  const namespaces = Object.entries(plugin.data?.plugins || {});
+  if (!namespaces.length) {
     node.append(element("p", "plugin-note", S.noPlugins));
     return;
   }
-  for (const block of blocks) {
+  for (const [namespace, data] of namespaces) {
     const card = element("div", "plugin-block");
-    card.append(element("strong", "", block.name || block.plugin_id || ""));
-    if (block.error) card.append(element("p", "plugin-note", block.error));
-    const blockId = String(block.plugin_id || "").toLowerCase();
-    const fields = [...(block.fields || [])].sort((left, right) => (Number(left.priority) || 0) - (Number(right.priority) || 0));
+    card.append(element("strong", "", data.name || namespace));
+    if (data.expiresAt && Date.parse(data.expiresAt) <= Date.now() && data.checkedAt) {
+      card.append(element("p", "plugin-note", `${S.savedReport} ${new Date(data.checkedAt).toLocaleDateString()}`));
+    }
+    const definitions = data.definition || [];
+    const fields = definitions
+      .filter((definition) => !definition.entity || definition.entity === "game")
+      .filter((definition) => Object.hasOwn(data.fields || {}, definition.key))
+      .sort((left, right) => (Number(left.priority) || 0) - (Number(right.priority) || 0))
+      .map((definition) => ({ ...definition, value: data.fields[definition.key] }));
     let rendered = 0;
     for (const field of fields) {
-      const row = pluginFieldRow(field, blockId);
+      const row = pluginFieldRow(field, String(namespace).toLowerCase());
       if (row) {
         card.append(row);
         rendered++;
@@ -2704,7 +2749,6 @@ theme = window.PlaynuxTheme.bridge.connect({
     if (applyLanguage()) localize();
     applyState(data);
   },
-  onPlugins: applyPlugins,
   onActionResult(result) {
     if (result.action !== "favorite") return;
     favoritePending = false;

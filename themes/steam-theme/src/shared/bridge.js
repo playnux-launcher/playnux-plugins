@@ -9,7 +9,6 @@ theme = window.PlaynuxTheme.bridge.connect({
     if (applyLanguage()) localize();
     applyState(data);
   },
-  onPlugins: applyPlugins,
   onActionResult(result) {
     if (result.action !== "favorite") return;
     favoritePending = false;

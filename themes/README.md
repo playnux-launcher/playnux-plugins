@@ -29,7 +29,7 @@ my-theme/
 
 | Field | Meaning |
 | --- | --- |
-| `apiVersion` | Always `1`. |
+| `apiVersion` | Always `2` for the current package contract. |
 | `id` | Lowercase, immutable, unique. It is also the folder name and the address the host serves the package from. |
 | `name`, `description`, `version` | Display metadata and exact SemVer. |
 | `kind` | `"theme"`. |
@@ -62,17 +62,17 @@ contact other hosts.
 ## How a theme runs
 
 ```text
-Playnux Core ── state/plugins/actionResult ──▶ theme frame
+Playnux Core ── state/gameDataResult/actionResult ──▶ theme frame
              ◀── ready/action/request/preferences ──
 ```
 
 - The frame attaches its listener, then sends a single `ready` message with
-  `channel: "playnux:theme"` and `version: 1`. The host only reveals the frame
+  `channel: "playnux:theme"` and `version: 2`. The host only reveals the frame
   after it.
 - The host sends `state` on readiness, on every library change, and at the start
   and end of an operation. It carries `surface`, `textScale`, `busy`,
   `language`, `themeId`, `preferences`, and the public `games` array.
-- The theme asks for compatibility data per selected game with a `request`, and
+- The theme asks for aggregated game data per selected game with a `request`, and
   sends `action` messages for launch, install, uninstall, favorite, properties,
   and the native screens. The host validates every action and keeps
   confirmation, progress, and errors.
@@ -84,15 +84,15 @@ with `innerHTML`.
 
 ## The shared runtime
 
-Playnux serves `/theme-runtime/v1/playnux-theme.js` and `.css` to every frame.
+Playnux serves `/theme-runtime/v2/playnux-theme.js` and `.css` to every frame.
 The runtime is optional but highly recommended: it already implements the bridge
 envelope, controller and keyboard input, focus walkers, controller glyphs, the
 settings drawer, the on-screen keyboard, the Big Picture search overlay, locale
 formatting, filtering and sorting, and preference persistence.
 
 ```html
-<link rel="stylesheet" href="/theme-runtime/v1/playnux-theme.css">
-<script src="/theme-runtime/v1/playnux-theme.js"></script>
+<link rel="stylesheet" href="/theme-runtime/v2/playnux-theme.css">
+<script src="/theme-runtime/v2/playnux-theme.js"></script>
 ```
 
 ```js

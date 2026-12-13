@@ -77,7 +77,7 @@ The source is organized by responsibility:
 ## What comes from the shared runtime
 
 The theme does not reimplement what every theme needs. The runtime at
-`/theme-runtime/v1/` owns the bridge envelope and the `ready` handshake,
+`/theme-runtime/v2/` owns the bridge envelope and the `ready` handshake,
 controller and keyboard input, the grid/focus walkers, the controller glyphs,
 the settings drawer, the on-screen keyboard, locale formatting, filtering and
 sorting, and preference persistence. `src/shared/` keeps thin adapters that bind

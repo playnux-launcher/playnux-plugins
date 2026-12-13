@@ -35,7 +35,7 @@ src/
 
 ## What the runtime already owns
 
-`window.PlaynuxTheme` (served by Playnux at `/theme-runtime/v1/`) owns the parts
+`window.PlaynuxTheme` (served by Playnux at `/theme-runtime/v2/`) owns the parts
 that are not this theme's design:
 
 | Runtime member | Used by |
