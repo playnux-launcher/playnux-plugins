@@ -6,14 +6,14 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/playnux/core/models"
+	gamemodel "github.com/playnux/core/game"
 )
 
 // scanCatalog walks the roots and assigns each ROM to the best profile.
 // Folders with an explicit profile are scanned only with that profile.
-func scanCatalog(roots []string, folderProfiles map[string]string, catalog []EmulatorDefinition) []*models.Game {
+func scanCatalog(roots []string, folderProfiles map[string]string, catalog []EmulatorDefinition) []*gamemodel.Game {
 	seen := make(map[string]bool)
-	var games []*models.Game
+	var games []*gamemodel.Game
 	profiles := usableProfiles(catalog)
 
 	for _, root := range cleanFolders(roots) {
@@ -48,7 +48,7 @@ func usableProfiles(catalog []EmulatorDefinition) []EmulatorProfile {
 	return result
 }
 
-func scanRoot(root string, folderProfiles map[string]string, pick func(string) (EmulatorProfile, bool), seen map[string]bool) []*models.Game {
+func scanRoot(root string, folderProfiles map[string]string, pick func(string) (EmulatorProfile, bool), seen map[string]bool) []*gamemodel.Game {
 	// WalkDir does not follow a symlink at the root. Keep the configured path
 	// for game IDs and the launch command even when the root points elsewhere.
 	resolved, err := filepath.EvalSymlinks(root)
@@ -58,7 +58,7 @@ func scanRoot(root string, folderProfiles map[string]string, pick func(string) (
 	if info, err := os.Stat(resolved); err != nil || !info.IsDir() {
 		return nil
 	}
-	var games []*models.Game
+	var games []*gamemodel.Game
 	_ = filepath.WalkDir(resolved, func(path string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return nil
@@ -82,7 +82,7 @@ func scanRoot(root string, folderProfiles map[string]string, pick func(string) (
 	return games
 }
 
-func scanFile(path string, entry os.DirEntry, pick func(string) (EmulatorProfile, bool), seen map[string]bool) (*models.Game, bool) {
+func scanFile(path string, entry os.DirEntry, pick func(string) (EmulatorProfile, bool), seen map[string]bool) (*gamemodel.Game, bool) {
 	if entry.Type()&os.ModeSymlink != 0 || seen[path] {
 		return nil, false
 	}
@@ -104,7 +104,7 @@ func scanFile(path string, entry os.DirEntry, pick func(string) (EmulatorProfile
 		platform = platforms[0]
 	}
 	seen[path] = true
-	game := &models.Game{
+	game := &gamemodel.Game{
 		GameID:           "rom:" + path,
 		PluginID:         "emulation",
 		Source:           "Emulation",

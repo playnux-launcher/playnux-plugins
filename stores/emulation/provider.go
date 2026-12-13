@@ -8,8 +8,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/playnux/core/models"
-	"github.com/playnux/core/store"
+	emutypes "github.com/playnux/core/emulation/types"
+	gamemodel "github.com/playnux/core/game"
+	"github.com/playnux/core/sources/contracts"
 )
 
 // IsBuiltIn reports whether an emulator belongs to the catalog shipped with
@@ -23,7 +24,7 @@ func (p *Provider) Normalize(def EmulatorDefinition) (EmulatorDefinition, error)
 
 // FindEmulatorProfile looks up a profile in the provider's current catalog.
 func (p *Provider) FindEmulatorProfile(profileID string) (EmulatorProfile, bool) {
-	return models.FindEmulatorProfile(p.Catalog(), profileID)
+	return emutypes.FindEmulatorProfile(p.Catalog(), profileID)
 }
 
 // Provider is the local source of emulation games.
@@ -145,7 +146,7 @@ func DefaultRoots() []string {
 	}
 }
 
-func (p *Provider) FetchLibrary(context.Context) ([]*models.Game, error) {
+func (p *Provider) FetchLibrary(context.Context) ([]*gamemodel.Game, error) {
 	p.mu.Lock()
 	extra := append([]string(nil), p.folders...)
 	folderProfiles := make(map[string]string, len(p.folderProfiles))
@@ -160,7 +161,7 @@ func (p *Provider) FetchLibrary(context.Context) ([]*models.Game, error) {
 	return scanCatalog(roots, folderProfiles, catalog), nil
 }
 
-func (p *Provider) LaunchCommand(game *models.Game) (string, []string, error) {
+func (p *Provider) LaunchCommand(game *gamemodel.Game) (string, []string, error) {
 	if game == nil {
 		return "", nil, fmt.Errorf("emulation: invalid game")
 	}
@@ -170,11 +171,11 @@ func (p *Provider) LaunchCommand(game *models.Game) (string, []string, error) {
 	return game.Executable, append([]string(nil), game.Arguments...), nil
 }
 
-func (p *Provider) UninstallCommand(*models.Game) (string, []string, error) {
+func (p *Provider) UninstallCommand(*gamemodel.Game) (string, []string, error) {
 	return "", nil, fmt.Errorf("emulation: remove the ROM manually from its folder")
 }
 
-func (p *Provider) InstallCommand(*models.Game) (string, []string, error) {
+func (p *Provider) InstallCommand(*gamemodel.Game) (string, []string, error) {
 	return "", nil, fmt.Errorf("emulation: copy the ROM into its folder")
 }
 

@@ -1,5 +1,9 @@
 package protondb
 
-import "github.com/playnux/core/pluginapi"
+import "github.com/playnux/core/plugins/api"
 
-var _ pluginapi.CompatibilityPlugin = (*Plugin)(nil)
+var (
+	_ pluginapi.Plugin              = (*Plugin)(nil)
+	_ pluginapi.GameDataAPIConsumer = (*Plugin)(nil)
+	_ pluginapi.GameDataRefresher   = (*Plugin)(nil)
+)

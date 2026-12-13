@@ -3,8 +3,8 @@ package plugins_test
 import (
 	"testing"
 
-	"github.com/playnux/core/pluginapi"
-	"github.com/playnux/core/store"
+	"github.com/playnux/core/plugins/api"
+	"github.com/playnux/core/sources/contracts"
 	"github.com/playnux/plugins/stores/emulation"
 	"github.com/playnux/plugins/stores/epic"
 	"github.com/playnux/plugins/stores/gog"

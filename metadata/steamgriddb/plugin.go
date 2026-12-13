@@ -2,17 +2,21 @@ package steamgriddb
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 
-	"github.com/playnux/core/pluginapi"
+	"github.com/playnux/core/plugins/api"
 	plugins "github.com/playnux/plugins"
 )
 
-// Plugin adapts the SteamGridDB client to the Core metadata contract and to
-// the artwork picker in the UI.
+// Plugin adapts the SteamGridDB client to Core game-data updates and the
+// independent artwork picker in the UI.
 type Plugin struct {
-	apiKey string
+	apiKey   string
+	gameData pluginapi.GameDataAPI
+	artwork  pluginapi.ArtworkAPI
 }
 
 // NewPlugin returns the plugin without credentials; the Core applies the
@@ -32,6 +36,12 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 		Capabilities: []pluginapi.Capability{
 			pluginapi.CapabilityArtwork,
 		},
+		DataFields: []pluginapi.PluginDataField{
+			{Key: "cover_image", Entity: pluginapi.EntityGame, Label: "Cover", Type: pluginapi.ValueURL},
+			{Key: "background_image", Entity: pluginapi.EntityGame, Label: "Background", Type: pluginapi.ValueURL},
+			{Key: "logo_image", Entity: pluginapi.EntityGame, Label: "Logo", Type: pluginapi.ValueURL},
+			{Key: "icon", Entity: pluginapi.EntityGame, Label: "Icon", Type: pluginapi.ValueURL},
+		},
 		Settings: []pluginapi.SettingField{
 			{
 				Key:      "api_key",
@@ -46,41 +56,151 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 	}
 }
 
-func (p *Plugin) Fields() []string {
-	return []string{"cover", "background", "logo", "icon"}
-}
-
-func (p *Plugin) WithSettings(settings map[string]string) pluginapi.MetadataPlugin {
+func (p *Plugin) WithSettings(settings map[string]string) pluginapi.Plugin {
 	return &Plugin{apiKey: firstValue(settings["api_key"], "STEAMGRIDDB_API_KEY", "SGDB_API_KEY")}
 }
 
-func (p *Plugin) Configured() bool {
-	return p.apiKey != ""
-}
+func (p *Plugin) Configured() bool { return p.apiKey != "" }
 
-func (p *Plugin) Lookup(ctx context.Context, name string) (*pluginapi.Metadata, error) {
-	return p.client().Lookup(ctx, name)
-}
+func (p *Plugin) SetGameDataAPI(api pluginapi.GameDataAPI) { p.gameData = api }
 
-func (p *Plugin) SearchImages(ctx context.Context, name, field string) ([]pluginapi.ArtworkImage, error) {
-	choices, err := p.client().SearchImages(ctx, name, field)
-	if err != nil {
-		return nil, err
+func (p *Plugin) SetArtworkAPI(api pluginapi.ArtworkAPI) { p.artwork = api }
+
+// RefreshGameData imports the best automatic artwork into the Core cache.
+func (p *Plugin) RefreshGameData(ctx context.Context, gameID string) error {
+	if p.gameData == nil {
+		return fmt.Errorf("SteamGridDB: game data API is not configured")
 	}
-	images := make([]pluginapi.ArtworkImage, 0, len(choices))
-	for _, choice := range choices {
-		images = append(images, pluginapi.ArtworkImage{
-			URL:       choice.URL,
-			Thumbnail: choice.Thumb,
-			Width:     choice.Width,
-			Height:    choice.Height,
+	view, err := p.gameData.GetGameData(ctx, gameID, "game")
+	if err != nil {
+		return err
+	}
+	var name string
+	if err := json.Unmarshal(view.Game["name"], &name); err != nil || strings.TrimSpace(name) == "" {
+		return fmt.Errorf("SteamGridDB: game has no usable name")
+	}
+	art, err := p.client().Lookup(ctx, name)
+	if err != nil {
+		return err
+	}
+	fields := make(map[string]json.RawMessage)
+	var importErr error
+	for key, value := range map[string]string{
+		"cover_image": art.Cover, "background_image": art.Background,
+		"logo_image": art.Logo, "icon": art.Icon,
+	} {
+		if value == "" {
+			continue
+		}
+		var current string
+		_ = json.Unmarshal(view.Game[key], &current)
+		if strings.TrimSpace(current) != "" {
+			continue
+		}
+		if p.artwork == nil {
+			importErr = fmt.Errorf("SteamGridDB: artwork API is not configured")
+			continue
+		}
+		path, err := p.artwork.DownloadArtwork(ctx, value)
+		if err != nil {
+			importErr = err
+			continue
+		}
+		encoded, err := json.Marshal(path)
+		if err != nil {
+			return err
+		}
+		fields[key] = encoded
+	}
+	if len(fields) == 0 {
+		if importErr != nil {
+			return fmt.Errorf("SteamGridDB: could not import artwork: %w", importErr)
+		}
+		return pluginapi.ErrMetadataNotFound
+	}
+	return p.gameData.AddGameData(ctx, gameID, pluginapi.GameDataUpdate{Game: fields})
+}
+
+// PickArtwork searches candidate images, waits for the shared picker, imports
+// the selected original through the Core, then writes its local path.
+func (p *Plugin) PickArtwork(ctx context.Context, gameID, field, query string) error {
+	if p.gameData == nil || p.artwork == nil {
+		return fmt.Errorf("SteamGridDB: artwork APIs are not configured")
+	}
+	view, err := p.gameData.GetGameData(ctx, gameID, "game")
+	if err != nil {
+		return err
+	}
+	var name string
+	if err := json.Unmarshal(view.Game["name"], &name); err != nil || strings.TrimSpace(name) == "" {
+		return fmt.Errorf("SteamGridDB: game has no usable name")
+	}
+	searchField, gameField := artworkFields(field)
+	if searchField == "" {
+		return fmt.Errorf("SteamGridDB: unknown artwork field %q", field)
+	}
+	query = strings.TrimSpace(query)
+	if query == "" {
+		query = name
+	}
+	choices, err := p.client().SearchImages(ctx, query, searchField)
+	if err != nil {
+		return err
+	}
+	options := make([]pluginapi.PickOption, 0, len(choices))
+	for i, choice := range choices {
+		value, err := json.Marshal(choice.URL)
+		if err != nil {
+			return err
+		}
+		options = append(options, pluginapi.PickOption{
+			ID: fmt.Sprintf("%d", i), Title: fmt.Sprintf("%dx%d", choice.Width, choice.Height),
+			ThumbnailURL: choice.Thumb, Value: value,
 		})
 	}
-	return images, nil
+	if len(options) == 0 {
+		return pluginapi.ErrMetadataNotFound
+	}
+	selected, err := p.artwork.PickOne(ctx, pluginapi.PickModeImage, options)
+	if err != nil {
+		return err
+	}
+	var source string
+	if err := json.Unmarshal(selected.Value, &source); err != nil || source == "" {
+		return fmt.Errorf("SteamGridDB: picker returned an invalid image")
+	}
+	path, err := p.artwork.DownloadArtwork(ctx, source)
+	if err != nil {
+		return err
+	}
+	encoded, err := json.Marshal(path)
+	if err != nil {
+		return err
+	}
+	return p.gameData.AddGameData(ctx, gameID, pluginapi.GameDataUpdate{
+		Game: map[string]json.RawMessage{gameField: encoded},
+	})
 }
 
-func (p *Plugin) LookupImage(ctx context.Context, name, field string) (string, error) {
-	return p.client().LookupImage(ctx, name, field)
+func artworkFields(field string) (searchField, gameField string) {
+	switch field {
+	case "cover":
+		return "cover", "cover_image"
+	case "cover_image":
+		return "cover", "cover_image"
+	case "background":
+		return "background", "background_image"
+	case "background_image":
+		return "background", "background_image"
+	case "logo":
+		return "logo", "logo_image"
+	case "logo_image":
+		return "logo", "logo_image"
+	case "icon":
+		return "icon", "icon"
+	default:
+		return "", ""
+	}
 }
 
 func (p *Plugin) client() *Client {

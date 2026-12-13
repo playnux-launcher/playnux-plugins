@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/playnux/core/models"
+	emutypes "github.com/playnux/core/emulation/types"
 )
 
 // Emulator describes an installed emulator, either native or Flatpak.
@@ -33,9 +33,9 @@ func (e Emulator) Command(rom string) (string, []string) {
 // EmulatorProfile, EmulatorDefinition and CustomEmulator live in models so
 // the Core can read the catalog without importing this implementation. The
 // aliases keep the package API for existing consumers.
-type EmulatorProfile = models.EmulatorProfile
-type EmulatorDefinition = models.EmulatorDefinition
-type CustomEmulator = models.CustomEmulator
+type EmulatorProfile = emutypes.EmulatorProfile
+type EmulatorDefinition = emutypes.EmulatorDefinition
+type CustomEmulator = emutypes.CustomEmulator
 
 // System associates a ROM folder family with preferred emulators.
 type ConsoleSystem struct {
@@ -275,5 +275,5 @@ func folderAliases(key string) []string {
 
 // FindEmulatorProfile returns a profile from the catalog by its ID.
 func FindEmulatorProfile(catalog []EmulatorDefinition, profileID string) (EmulatorProfile, bool) {
-	return models.FindEmulatorProfile(catalog, profileID)
+	return emutypes.FindEmulatorProfile(catalog, profileID)
 }

@@ -2,22 +2,24 @@ package protondb
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/playnux/core/pluginapi"
+	"github.com/playnux/core/plugins/api"
 	plugins "github.com/playnux/plugins"
 )
 
 // pluginID is the id the plugin registers with in the Core.
 const pluginID = "protondb"
 
-// Plugin adapts the ProtonDB reports to the compatibility contract. It does
-// not build a UI: it declares the "protondb" field and returns the ready
-// summary.
+// Plugin adapts ProtonDB reports to Core game-data updates. It declares the
+// "protondb" field for the compatibility details UI.
 type Plugin struct {
-	client *Client
+	client   *Client
+	gameData pluginapi.GameDataAPI
 }
 
 // NewPlugin returns the plugin without credentials.
@@ -56,27 +58,68 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 	}
 }
 
-func (p *Plugin) WithSettings(map[string]string) pluginapi.CompatibilityPlugin {
-	return p
+func (p *Plugin) WithSettings(map[string]string) pluginapi.Plugin { return p }
+
+func (p *Plugin) SetGameDataAPI(api pluginapi.GameDataAPI) { p.gameData = api }
+
+// RefreshGameData fetches a ProtonDB snapshot using the game's linked Steam
+// app, falling back to the game's own Steam ID.
+func (p *Plugin) RefreshGameData(ctx context.Context, gameID string) error {
+	if p.gameData == nil {
+		return fmt.Errorf("ProtonDB: game data API is not configured")
+	}
+	view, err := p.gameData.GetGameData(ctx, gameID)
+	if err != nil {
+		return err
+	}
+	var ref pluginapi.GameRef
+	decode := func(source map[string]json.RawMessage, key string, target any) {
+		if raw := source[key]; len(raw) > 0 {
+			_ = json.Unmarshal(raw, target)
+		}
+	}
+	decode(view.Game, "id", &ref.ID)
+	decode(view.Game, "plugin_id", &ref.PluginID)
+	decode(view.Game, "game_id", &ref.GameID)
+	decode(view.Game, "name", &ref.Name)
+	decode(view.Game, "platforms", &ref.Platforms)
+	if stored, ok := view.Plugins[pluginID]; ok {
+		if raw := stored.Fields["steam_app"]; len(raw) > 0 {
+			var linked struct {
+				ID   string `json:"app_id"`
+				Name string `json:"name"`
+			}
+			if json.Unmarshal(raw, &linked) == nil {
+				ref.SteamAppID, ref.SteamAppName = linked.ID, linked.Name
+			}
+		}
+	}
+	intel, err := p.lookup(ctx, ref)
+	if err != nil {
+		return err
+	}
+	encoded, err := json.Marshal(intel)
+	if err != nil {
+		return err
+	}
+	expires := time.Now().UTC().Add(14 * 24 * time.Hour)
+	return p.gameData.AddGameData(ctx, gameID, pluginapi.GameDataUpdate{
+		Fields: map[string]json.RawMessage{"protondb": encoded}, ExpiresAt: &expires,
+	})
 }
 
 func (p *Plugin) Configured() bool {
 	return true
 }
 
-// CompatibilityCacheTTL lets Playnux reuse reports for two weeks and keep the
-// last successful result available offline.
-func (p *Plugin) CompatibilityCacheTTL() time.Duration { return 14 * 24 * time.Hour }
-
-// Lookup returns an error when the source could not be reached, so Playnux
-// can retain its last successful result.
-func (p *Plugin) Lookup(ctx context.Context, game pluginapi.GameRef) (map[string]any, error) {
+// lookup returns fresh data; the Core stores the snapshot and handles its expiration.
+func (p *Plugin) lookup(ctx context.Context, game pluginapi.GameRef) (Intelligence, error) {
 	appID := strings.TrimSpace(game.SteamAppID)
 	if appID == "" && strings.EqualFold(strings.TrimSpace(game.PluginID), "steam") {
 		appID = strings.TrimSpace(game.GameID)
 	}
 	if _, err := strconv.ParseUint(appID, 10, 64); err != nil {
-		return map[string]any{"protondb": Intelligence{Available: false, URL: "", AppID: ""}}, nil
+		return Intelligence{Available: false, URL: "", AppID: ""}, nil
 	}
 	client := p.client
 	if client == nil {
@@ -84,7 +127,7 @@ func (p *Plugin) Lookup(ctx context.Context, game pluginapi.GameRef) (map[string
 	}
 	intel, err := client.Fetch(ctx, appID)
 	if err != nil {
-		return nil, err
+		return Intelligence{}, err
 	}
 	intel.SteamAppName = game.SteamAppName
 	for _, platform := range game.Platforms {
@@ -92,5 +135,5 @@ func (p *Plugin) Lookup(ctx context.Context, game pluginapi.GameRef) (map[string
 			intel.NativeAvailable = true
 		}
 	}
-	return map[string]any{"protondb": intel}, nil
+	return intel, nil
 }

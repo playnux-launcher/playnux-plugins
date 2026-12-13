@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/playnux/core/store"
+	"github.com/playnux/core/sources/contracts"
 )
 
 func writeJSON(t *testing.T, w http.ResponseWriter, value any) {

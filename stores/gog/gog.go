@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/playnux/core/models"
-	"github.com/playnux/core/pluginapi"
-	"github.com/playnux/core/store"
+	gamemodel "github.com/playnux/core/game"
+	"github.com/playnux/core/plugins/api"
+	"github.com/playnux/core/sources/contracts"
 	"github.com/playnux/plugins/shared/heroic"
 )
 
@@ -139,8 +139,8 @@ func (g *Provider) TokenRefreshSpec() store.TokenRefreshSpec {
 
 // FetchLibrary merges the games installed/cached in Heroic with every product
 // of the digital account (GET /user/data/games).
-func (g *Provider) FetchLibrary(ctx context.Context) ([]*models.Game, error) {
-	games := make(map[string]*models.Game)
+func (g *Provider) FetchLibrary(ctx context.Context) ([]*gamemodel.Game, error) {
+	games := make(map[string]*gamemodel.Game)
 	for _, entry := range heroic.GOGLibrary(ctx, g.fs) {
 		game := gameFromLocal(entry)
 		if !IsLibraryExtra(game) {
@@ -180,9 +180,9 @@ func (g *Provider) FetchLibrary(ctx context.Context) ([]*models.Game, error) {
 
 // FetchInstalled imports only the local library known by Heroic, without
 // requiring a GOG token.
-func (g *Provider) FetchInstalled(ctx context.Context) ([]*models.Game, error) {
+func (g *Provider) FetchInstalled(ctx context.Context) ([]*gamemodel.Game, error) {
 	entries := heroic.GOGLibrary(ctx, g.fs)
-	games := make([]*models.Game, 0, len(entries))
+	games := make([]*gamemodel.Game, 0, len(entries))
 	for _, entry := range entries {
 		if game := gameFromLocal(entry); game.IsInstalled && !IsLibraryExtra(game) {
 			games = append(games, game)
@@ -383,16 +383,16 @@ func isExtraTitle(name string) bool {
 }
 
 // IsLibraryExtra applies the classification through the LibraryClassifier contract.
-func (p *Provider) IsLibraryExtra(game *models.Game) bool {
+func (p *Provider) IsLibraryExtra(game *gamemodel.Game) bool {
 	return IsLibraryExtra(game)
 }
 
-func IsLibraryExtra(game *models.Game) bool {
+func IsLibraryExtra(game *gamemodel.Game) bool {
 	return game.PluginID == "gog" && !game.IsCustomGame && !game.IsInstalled &&
 		(!goodTitle(game.Name, game.GameID) || isExtraTitle(game.Name))
 }
 
-func gameFromRecord(id string, details *gogDetails) *models.Game {
+func gameFromRecord(id string, details *gogDetails) *gamemodel.Game {
 	name := strings.TrimSpace(details.Title)
 	if !goodTitle(name, id) || isExtraTitle(name) || details.IsDLC {
 		return nil
@@ -402,7 +402,7 @@ func gameFromRecord(id string, details *gogDetails) *models.Game {
 		return nil
 	}
 
-	game := &models.Game{
+	game := &gamemodel.Game{
 		GameID:          id,
 		PluginID:        "gog",
 		Source:          "GOG",
@@ -437,13 +437,13 @@ func gameFromRecord(id string, details *gogDetails) *models.Game {
 	return game
 }
 
-func gameFromLocal(entry *heroic.GameEntry) *models.Game {
+func gameFromLocal(entry *heroic.GameEntry) *gamemodel.Game {
 	platforms := []string{"PC (Windows)"}
 	if entry.GameInstall != nil && strings.EqualFold(entry.GameInstall.Platform, "linux") {
 		platforms = []string{"PC (Linux)"}
 	}
 
-	game := &models.Game{
+	game := &gamemodel.Game{
 		GameID:          entry.AppName,
 		PluginID:        "gog",
 		Source:          "GOG",
@@ -462,7 +462,7 @@ func gameFromLocal(entry *heroic.GameEntry) *models.Game {
 	return game
 }
 
-func mergeInstallState(dst, local *models.Game) {
+func mergeInstallState(dst, local *gamemodel.Game) {
 	dst.IsInstalled = local.IsInstalled
 	dst.InstallDirectory = local.InstallDirectory
 	dst.InstallSize = local.InstallSize
@@ -477,7 +477,7 @@ func mergeInstallState(dst, local *models.Game) {
 	}
 }
 
-func ensurePlatform(game *models.Game, platform string) {
+func ensurePlatform(game *gamemodel.Game, platform string) {
 	for _, existing := range game.Platforms {
 		if existing == platform {
 			return
@@ -486,8 +486,8 @@ func ensurePlatform(game *models.Game, platform string) {
 	game.Platforms = append(game.Platforms, platform)
 }
 
-func sortedGames(games map[string]*models.Game) []*models.Game {
-	result := make([]*models.Game, 0, len(games))
+func sortedGames(games map[string]*gamemodel.Game) []*gamemodel.Game {
+	result := make([]*gamemodel.Game, 0, len(games))
 	for _, game := range games {
 		result = append(result, game)
 	}
@@ -497,7 +497,7 @@ func sortedGames(games map[string]*models.Game) []*models.Game {
 	return result
 }
 
-func (g *Provider) LaunchCommand(game *models.Game) (string, []string, error) {
+func (g *Provider) LaunchCommand(game *gamemodel.Game) (string, []string, error) {
 	if game == nil || game.GameID == "" {
 		return "", nil, fmt.Errorf("gog: game without product id")
 	}
@@ -532,7 +532,7 @@ func (g *Provider) LocateInstall(gameID string) (store.InstallInfo, bool) {
 	}, true
 }
 
-func (g *Provider) InstallCommand(game *models.Game) (string, []string, error) {
+func (g *Provider) InstallCommand(game *gamemodel.Game) (string, []string, error) {
 	if game == nil || game.GameID == "" {
 		return "", nil, fmt.Errorf("gog: game without product id")
 	}
@@ -548,7 +548,7 @@ func (g *Provider) SyncIsAuthoritative() bool { return true }
 func (g *Provider) AllowsLocalLaunch() bool     { return true }
 func (g *Provider) SupportsCompatibility() bool { return true }
 
-func (g *Provider) UninstallCommand(game *models.Game) (string, []string, error) {
+func (g *Provider) UninstallCommand(game *gamemodel.Game) (string, []string, error) {
 	if game == nil || game.GameID == "" {
 		return "", nil, fmt.Errorf("gog: game without product id")
 	}

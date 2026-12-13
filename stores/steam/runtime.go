@@ -8,22 +8,22 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/playnux/core/models"
+	gamemodel "github.com/playnux/core/game"
 	"github.com/playnux/core/runner/wine"
-	"github.com/playnux/core/store"
+	"github.com/playnux/core/sources/contracts"
 )
 
 // Runtime explains how Steam will start the game, including the Proton used in
 // the last run. The Core only renders the text; it does not read config.vdf or
 // compatdata.
-func (p *Provider) Runtime(game *models.Game) store.RuntimeReport {
+func (p *Provider) Runtime(game *gamemodel.Game) store.RuntimeReport {
 	report := store.RuntimeReport{Configured: p.configuredRuntime(game)}
 	report.Automatic = report.Configured
 	report.LastUsed = p.lastProton(game)
 	return report
 }
 
-func (p *Provider) configuredRuntime(game *models.Game) string {
+func (p *Provider) configuredRuntime(game *gamemodel.Game) string {
 	if name := p.runtimeOverride(game.GameID); name != "" {
 		return steamToolLabel(name)
 	}
@@ -39,7 +39,7 @@ func (p *Provider) configuredRuntime(game *models.Game) string {
 	return "Steam · launch mode undetected"
 }
 
-func (p *Provider) lastProton(game *models.Game) string {
+func (p *Provider) lastProton(game *gamemodel.Game) string {
 	if _, err := strconv.ParseUint(game.GameID, 10, 32); err != nil {
 		return ""
 	}
@@ -146,7 +146,7 @@ func findRuntime(config, appID string) string {
 }
 
 // MatchesProcess recognizes the game by the variables Steam exports.
-func (p *Provider) MatchesProcess(game *models.Game, process store.ProcessInfo) bool {
+func (p *Provider) MatchesProcess(game *gamemodel.Game, process store.ProcessInfo) bool {
 	if game == nil {
 		return false
 	}
@@ -224,7 +224,7 @@ func runnerFromPath(path string) string {
 	return ""
 }
 
-func installedPlatform(game *models.Game) string {
+func installedPlatform(game *gamemodel.Game) string {
 	if !game.IsInstalled || game.InstallDirectory == "" {
 		return ""
 	}

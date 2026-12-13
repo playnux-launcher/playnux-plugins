@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/playnux/core/pluginapi"
+	"github.com/playnux/core/plugins/api"
 )
 
 const defaultBaseURL = "https://www.steamgriddb.com/api/v2"
@@ -90,32 +90,6 @@ func (c *Client) SearchImages(ctx context.Context, name, field string) ([]ImageC
 	}
 	sort.SliceStable(images, func(i, j int) bool { return images[i].Score > images[j].Score })
 	return images, nil
-}
-
-// LookupImage fetches just the artwork selected in the editor.
-func (c *Client) LookupImage(ctx context.Context, name, field string) (string, error) {
-	endpoint, ok := imageEndpoints[field]
-	if !ok {
-		return "", fmt.Errorf("unknown image field")
-	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	game, err := c.findGame(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	var images []imageEntry
-	if err := c.getImages(ctx, fmt.Sprintf(endpoint, game.ID), &images); err != nil {
-		return "", err
-	}
-	best := highestScore(images)
-	if field == "cover" {
-		best = bestGrid(images)
-	}
-	if best == "" {
-		return "", fmt.Errorf("no image of that type in SteamGridDB")
-	}
-	return best, nil
 }
 
 // Lookup finds a game and returns its best assets.

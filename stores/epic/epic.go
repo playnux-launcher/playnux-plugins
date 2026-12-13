@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/playnux/core/models"
-	"github.com/playnux/core/pluginapi"
-	"github.com/playnux/core/store"
+	gamemodel "github.com/playnux/core/game"
+	"github.com/playnux/core/plugins/api"
+	"github.com/playnux/core/sources/contracts"
 	"github.com/playnux/plugins/shared/heroic"
 )
 
@@ -145,8 +145,8 @@ func (e *Provider) TokenRefreshSpec() store.TokenRefreshSpec {
 
 // FetchLibrary merges the local library (Heroic/Legendary) with the full
 // digital library of the Epic account.
-func (e *Provider) FetchLibrary(ctx context.Context) ([]*models.Game, error) {
-	games := make(map[string]*models.Game)
+func (e *Provider) FetchLibrary(ctx context.Context) ([]*gamemodel.Game, error) {
+	games := make(map[string]*gamemodel.Game)
 	for _, entry := range heroic.EpicLibrary(ctx, e.fs) {
 		game := gameFromLocal(entry)
 		if !IsLibraryExtra(game) {
@@ -175,9 +175,9 @@ func (e *Provider) FetchLibrary(ctx context.Context) ([]*models.Game, error) {
 
 // FetchInstalled imports only the games Heroic/Legendary knows about on
 // disk, without requiring an Epic login.
-func (e *Provider) FetchInstalled(ctx context.Context) ([]*models.Game, error) {
+func (e *Provider) FetchInstalled(ctx context.Context) ([]*gamemodel.Game, error) {
 	entries := heroic.EpicLibrary(ctx, e.fs)
-	games := make([]*models.Game, 0, len(entries))
+	games := make([]*gamemodel.Game, 0, len(entries))
 	for _, entry := range entries {
 		if game := gameFromLocal(entry); game.IsInstalled && !IsLibraryExtra(game) {
 			games = append(games, game)
@@ -244,16 +244,16 @@ func opaqueTitle(value string) bool {
 
 // IsLibraryExtra also recognizes service names already imported by older builds.
 // IsLibraryExtra applies the classification through the LibraryClassifier contract.
-func (p *Provider) IsLibraryExtra(game *models.Game) bool {
+func (p *Provider) IsLibraryExtra(game *gamemodel.Game) bool {
 	return IsLibraryExtra(game)
 }
 
 // IsUnresolvedImport applies the check through the UnresolvedImportChecker contract.
-func (p *Provider) IsUnresolvedImport(game *models.Game) bool {
+func (p *Provider) IsUnresolvedImport(game *gamemodel.Game) bool {
 	return IsUnresolvedImport(game)
 }
 
-func IsLibraryExtra(game *models.Game) bool {
+func IsLibraryExtra(game *gamemodel.Game) bool {
 	return game.PluginID == "epic" && !game.IsCustomGame && isServiceEntry(game.Name, game.GameID)
 }
 
@@ -269,13 +269,13 @@ func isServiceEntry(name, id string) bool {
 
 // IsUnresolvedImport hides legacy cloud placeholders while a new sync obtains
 // their storefront names. The existing rows remain available to update in place.
-func IsUnresolvedImport(game *models.Game) bool {
+func IsUnresolvedImport(game *gamemodel.Game) bool {
 	return game.PluginID == "epic" && !game.IsInstalled &&
 		(game.Name == "" || (game.Name == game.GameID && game.Description == "" &&
 			game.CoverImage == "" && game.BackgroundImage == ""))
 }
 
-func (e *Provider) fetchDigitalLibrary(ctx context.Context) ([]*models.Game, error) {
+func (e *Provider) fetchDigitalLibrary(ctx context.Context) ([]*gamemodel.Game, error) {
 	var records []epicRecord
 	cursor := ""
 	seen := make(map[string]bool)
@@ -320,7 +320,7 @@ func (e *Provider) fetchDigitalLibrary(ctx context.Context) ([]*models.Game, err
 		cursor = next
 	}
 
-	var games []*models.Game
+	var games []*gamemodel.Game
 	var unresolved []epicRecord
 	for _, record := range records {
 		if game := gameFromRecord(record); game != nil {
@@ -355,7 +355,7 @@ func (record *epicRecord) catalogEntries() [3]*epicCatalog {
 	return [3]*epicCatalog{record.CatalogItem, record.Metadata, &record.epicCatalog}
 }
 
-func gameFromRecord(record epicRecord) *models.Game {
+func gameFromRecord(record epicRecord) *gamemodel.Game {
 	if !record.isGameCandidate() {
 		return nil
 	}
@@ -390,7 +390,7 @@ func gameFromRecord(record epicRecord) *models.Game {
 		return nil
 	}
 
-	game := &models.Game{
+	game := &gamemodel.Game{
 		GameID:          gameID,
 		PluginID:        "epic",
 		Source:          "Epic",
@@ -407,13 +407,13 @@ func gameFromRecord(record epicRecord) *models.Game {
 	return game
 }
 
-func gameFromLocal(entry *heroic.GameEntry) *models.Game {
+func gameFromLocal(entry *heroic.GameEntry) *gamemodel.Game {
 	platforms := []string{"PC (Windows)"}
 	if entry.GameInstall != nil && strings.EqualFold(entry.GameInstall.Platform, "linux") {
 		platforms = []string{"PC (Linux)"}
 	}
 
-	game := &models.Game{
+	game := &gamemodel.Game{
 		GameID:          entry.AppName,
 		PluginID:        "epic",
 		Source:          "Epic",
@@ -432,7 +432,7 @@ func gameFromLocal(entry *heroic.GameEntry) *models.Game {
 	return game
 }
 
-func mergeInstallState(dst, local *models.Game) {
+func mergeInstallState(dst, local *gamemodel.Game) {
 	dst.IsInstalled = local.IsInstalled
 	dst.InstallDirectory = local.InstallDirectory
 	dst.InstallSize = local.InstallSize
@@ -451,7 +451,7 @@ func mergeInstallState(dst, local *models.Game) {
 	}
 }
 
-func ensurePlatform(game *models.Game, platform string) {
+func ensurePlatform(game *gamemodel.Game, platform string) {
 	for _, existing := range game.Platforms {
 		if existing == platform {
 			return
@@ -460,8 +460,8 @@ func ensurePlatform(game *models.Game, platform string) {
 	game.Platforms = append(game.Platforms, platform)
 }
 
-func sortedGames(games map[string]*models.Game) []*models.Game {
-	result := make([]*models.Game, 0, len(games))
+func sortedGames(games map[string]*gamemodel.Game) []*gamemodel.Game {
+	result := make([]*gamemodel.Game, 0, len(games))
 	for _, game := range games {
 		result = append(result, game)
 	}
@@ -471,7 +471,7 @@ func sortedGames(games map[string]*models.Game) []*models.Game {
 	return result
 }
 
-func (e *Provider) LaunchCommand(game *models.Game) (string, []string, error) {
+func (e *Provider) LaunchCommand(game *gamemodel.Game) (string, []string, error) {
 	if game == nil || game.GameID == "" {
 		return "", nil, fmt.Errorf("epic: game without app_name")
 	}
@@ -503,7 +503,7 @@ func (e *Provider) LocateInstall(gameID string) (store.InstallInfo, bool) {
 	}, true
 }
 
-func (e *Provider) InstallCommand(game *models.Game) (string, []string, error) {
+func (e *Provider) InstallCommand(game *gamemodel.Game) (string, []string, error) {
 	if game == nil || game.GameID == "" {
 		return "", nil, fmt.Errorf("epic: game without app_name")
 	}
@@ -524,7 +524,7 @@ func (e *Provider) SyncIsAuthoritative() bool { return true }
 func (e *Provider) AllowsLocalLaunch() bool     { return true }
 func (e *Provider) SupportsCompatibility() bool { return true }
 
-func (e *Provider) UninstallCommand(game *models.Game) (string, []string, error) {
+func (e *Provider) UninstallCommand(game *gamemodel.Game) (string, []string, error) {
 	if game == nil || game.GameID == "" {
 		return "", nil, fmt.Errorf("epic: game without app_name")
 	}

@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/playnux/core/pluginapi"
+	"github.com/playnux/core/plugins/api"
 )
 
 const (

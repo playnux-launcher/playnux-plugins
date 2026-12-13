@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/playnux/core/pluginhost"
-	"github.com/playnux/core/store"
+	pluginhost "github.com/playnux/core/plugins/host"
+	"github.com/playnux/core/sources/contracts"
 )
 
 func writeJSON(t *testing.T, path string, value any) {

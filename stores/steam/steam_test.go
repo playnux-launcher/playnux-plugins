@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/playnux/core/models"
-	"github.com/playnux/core/store"
+	gamemodel "github.com/playnux/core/game"
+	"github.com/playnux/core/sources/contracts"
 )
 
 func TestFetchInstalledFindsSecondarySteamLibraries(t *testing.T) {
@@ -92,7 +92,7 @@ func TestFetchLibraryReadsPublicCommunityGames(t *testing.T) {
 	if len(games) != 2 {
 		t.Fatalf("games = %+v", games)
 	}
-	byID := map[string]*models.Game{}
+	byID := map[string]*gamemodel.Game{}
 	for _, game := range games {
 		byID[game.GameID] = game
 	}
@@ -153,7 +153,7 @@ func TestFetchInstalledSkipsRuntimesAndTools(t *testing.T) {
 
 func TestSteamLaunchRequiresClientResolvedByCore(t *testing.T) {
 	provider := NewProvider()
-	game := &models.Game{GameID: "123"}
+	game := &gamemodel.Game{GameID: "123"}
 	if _, _, err := provider.LaunchCommand(game); err == nil {
 		t.Fatal("launched without a Steam client")
 	}

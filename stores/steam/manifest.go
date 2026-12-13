@@ -1,7 +1,7 @@
 package steam
 
 import (
-	"github.com/playnux/core/pluginapi"
+	"github.com/playnux/core/plugins/api"
 	plugins "github.com/playnux/plugins"
 )
 

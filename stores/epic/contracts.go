@@ -1,8 +1,8 @@
 package epic
 
 import (
-	"github.com/playnux/core/pluginapi"
-	"github.com/playnux/core/store"
+	"github.com/playnux/core/plugins/api"
+	"github.com/playnux/core/sources/contracts"
 )
 
 var (

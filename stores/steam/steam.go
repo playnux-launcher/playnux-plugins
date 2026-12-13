@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/playnux/core/models"
-	"github.com/playnux/core/store"
+	gamemodel "github.com/playnux/core/game"
+	"github.com/playnux/core/sources/contracts"
 )
 
 const appID store.ApplicationID = "steam"
@@ -162,15 +162,15 @@ func IsPlayableGame(appID, name string) bool {
 	return true
 }
 
-func (s *Provider) FetchLibrary(ctx context.Context) ([]*models.Game, error) {
+func (s *Provider) FetchLibrary(ctx context.Context) ([]*gamemodel.Game, error) {
 	installedMap := scanLocalInstalledGames()
-	gameMap := make(map[string]*models.Game)
+	gameMap := make(map[string]*gamemodel.Game)
 
 	// 1. Fetch the purchased library. With an API key it uses the official
 	// Web API; without one it tries the profile's public XML (when the game
 	// details allow it).
 	if s.auth.AccountID != "" {
-		var digitalGames []*models.Game
+		var digitalGames []*gamemodel.Game
 		var err error
 		if s.auth.APIKey != "" {
 			digitalGames, err = s.fetchDigitalLibrary(ctx)
@@ -203,7 +203,7 @@ func (s *Provider) FetchLibrary(ctx context.Context) ([]*models.Game, error) {
 		}
 	}
 
-	var results []*models.Game
+	var results []*gamemodel.Game
 	for _, g := range gameMap {
 		results = append(results, g)
 	}
@@ -212,9 +212,9 @@ func (s *Provider) FetchLibrary(ctx context.Context) ([]*models.Game, error) {
 }
 
 // FetchInstalled reads only the local ACF manifests, with no API or login.
-func (s *Provider) FetchInstalled(context.Context) ([]*models.Game, error) {
+func (s *Provider) FetchInstalled(context.Context) ([]*gamemodel.Game, error) {
 	installed := scanLocalInstalledGames()
-	games := make([]*models.Game, 0, len(installed))
+	games := make([]*gamemodel.Game, 0, len(installed))
 	for _, game := range installed {
 		games = append(games, game)
 	}
@@ -275,7 +275,7 @@ type communityGamesXML struct {
 // fetchCommunityLibrary reads the profile's public game list. Some profiles
 // require a Steam login to expose that page; in that case the caller keeps
 // the installed library and tells the user to provide an API key.
-func (s *Provider) fetchCommunityLibrary(ctx context.Context) ([]*models.Game, error) {
+func (s *Provider) fetchCommunityLibrary(ctx context.Context) ([]*gamemodel.Game, error) {
 	base := strings.TrimRight(s.communityBase, "/")
 	if base == "" {
 		base = "https://steamcommunity.com"
@@ -309,14 +309,14 @@ func (s *Provider) fetchCommunityLibrary(ctx context.Context) ([]*models.Game, e
 		return nil, fmt.Errorf("Steam profile does not expose the game list: %w", err)
 	}
 
-	games := make([]*models.Game, 0, len(parsed.Games))
+	games := make([]*gamemodel.Game, 0, len(parsed.Games))
 	for _, raw := range parsed.Games {
 		appID := strconv.Itoa(raw.AppID)
 		if raw.AppID <= 0 || !IsPlayableGame(appID, raw.Name) {
 			continue
 		}
 		name := strings.TrimSpace(raw.Name)
-		games = append(games, &models.Game{
+		games = append(games, &gamemodel.Game{
 			GameID:          appID,
 			PluginID:        "steam",
 			Source:          "Steam",
@@ -339,7 +339,7 @@ func hoursToSeconds(raw string) uint64 {
 	return uint64(hours * 3600)
 }
 
-func (s *Provider) fetchDigitalLibrary(ctx context.Context) ([]*models.Game, error) {
+func (s *Provider) fetchDigitalLibrary(ctx context.Context) ([]*gamemodel.Game, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	query := url.Values{
@@ -372,7 +372,7 @@ func (s *Provider) fetchDigitalLibrary(ctx context.Context) ([]*models.Game, err
 		return nil, err
 	}
 
-	var games []*models.Game
+	var games []*gamemodel.Game
 	for _, raw := range apiResp.Response.Games {
 		appIDStr := fmt.Sprintf("%d", raw.AppID)
 		if !IsPlayableGame(appIDStr, raw.Name) {
@@ -393,7 +393,7 @@ func (s *Provider) fetchDigitalLibrary(ctx context.Context) ([]*models.Game, err
 			lastActivity = &t
 		}
 
-		g := &models.Game{
+		g := &gamemodel.Game{
 			GameID:          appIDStr,
 			PluginID:        "steam",
 			Source:          "Steam",
@@ -413,15 +413,15 @@ func (s *Provider) fetchDigitalLibrary(ctx context.Context) ([]*models.Game, err
 	return games, nil
 }
 
-func (s *Provider) LaunchCommand(game *models.Game) (string, []string, error) {
+func (s *Provider) LaunchCommand(game *gamemodel.Game) (string, []string, error) {
 	return s.command(game, "rungameid")
 }
 
-func (s *Provider) UninstallCommand(game *models.Game) (string, []string, error) {
+func (s *Provider) UninstallCommand(game *gamemodel.Game) (string, []string, error) {
 	return s.command(game, "uninstall")
 }
 
-func (s *Provider) InstallCommand(game *models.Game) (string, []string, error) {
+func (s *Provider) InstallCommand(game *gamemodel.Game) (string, []string, error) {
 	return s.command(game, "install")
 }
 
@@ -431,7 +431,7 @@ func (s *Provider) Unifiable() bool { return true }
 func (s *Provider) AllowsLocalLaunch() bool     { return true }
 func (s *Provider) SupportsCompatibility() bool { return true }
 
-func (s *Provider) command(game *models.Game, action string) (string, []string, error) {
+func (s *Provider) command(game *gamemodel.Game, action string) (string, []string, error) {
 	if game == nil || game.GameID == "" {
 		return "", nil, fmt.Errorf("steam: game without AppID")
 	}
@@ -512,8 +512,8 @@ func LibraryDirectories() []string {
 	return libraryDirectories(defaults)
 }
 
-func scanLocalInstalledGames() map[string]*models.Game {
-	results := make(map[string]*models.Game)
+func scanLocalInstalledGames() map[string]*gamemodel.Game {
+	results := make(map[string]*gamemodel.Game)
 	for _, sDir := range LibraryDirectories() {
 		entries, err := os.ReadDir(sDir)
 		if err != nil {
@@ -534,7 +534,7 @@ func scanLocalInstalledGames() map[string]*models.Game {
 				}
 				fullInstallPath := filepath.Join(sDir, "common", installDir)
 
-				results[appID] = &models.Game{
+				results[appID] = &gamemodel.Game{
 					GameID:           appID,
 					PluginID:         "steam",
 					Source:           "Steam",

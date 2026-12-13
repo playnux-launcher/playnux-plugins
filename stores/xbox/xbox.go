@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/playnux/core/models"
-	"github.com/playnux/core/store"
+	gamemodel "github.com/playnux/core/game"
+	"github.com/playnux/core/sources/contracts"
 )
 
 const (
@@ -303,7 +303,7 @@ type xboxTitle struct {
 // FetchLibrary queries the Xbox Live title history. Xbox does not expose a
 // public purchase library for consumers; the titlehub is the stable source of
 // titles associated with the account (includes Game Pass and played games).
-func (x *Provider) FetchLibrary(ctx context.Context) ([]*models.Game, error) {
+func (x *Provider) FetchLibrary(ctx context.Context) ([]*gamemodel.Game, error) {
 	if !x.IsAuthenticated() {
 		return nil, fmt.Errorf("xbox: session is not authenticated")
 	}
@@ -316,7 +316,7 @@ func (x *Provider) FetchLibrary(ctx context.Context) ([]*models.Game, error) {
 		return nil, err
 	}
 
-	games := make([]*models.Game, 0, len(titles))
+	games := make([]*gamemodel.Game, 0, len(titles))
 	for _, title := range titles {
 		if game := gameFromTitle(title); game != nil {
 			games = append(games, game)
@@ -392,7 +392,7 @@ func (x *Provider) fetchTitleHistory(ctx context.Context) ([]xboxTitle, error) {
 	return titles, nil
 }
 
-func gameFromTitle(title xboxTitle) *models.Game {
+func gameFromTitle(title xboxTitle) *gamemodel.Game {
 	gameID := strings.TrimSpace(title.TitleID)
 	if gameID == "" {
 		gameID = strings.TrimSpace(title.PFN)
@@ -406,7 +406,7 @@ func gameFromTitle(title xboxTitle) *models.Game {
 		name = gameID
 	}
 
-	game := &models.Game{
+	game := &gamemodel.Game{
 		GameID:      gameID,
 		PluginID:    "xbox",
 		Source:      "Xbox",
@@ -464,15 +464,15 @@ func normalizeURL(raw string) string {
 	return raw
 }
 
-func (x *Provider) LaunchCommand(game *models.Game) (string, []string, error) {
+func (x *Provider) LaunchCommand(game *gamemodel.Game) (string, []string, error) {
 	return "", nil, fmt.Errorf("xbox: Playnux cannot run Xbox games natively on Linux")
 }
 
-func (x *Provider) InstallCommand(game *models.Game) (string, []string, error) {
+func (x *Provider) InstallCommand(game *gamemodel.Game) (string, []string, error) {
 	return "", nil, fmt.Errorf("xbox: installation does not apply to Xbox cloud games")
 }
 
-func (x *Provider) UninstallCommand(game *models.Game) (string, []string, error) {
+func (x *Provider) UninstallCommand(game *gamemodel.Game) (string, []string, error) {
 	return "", nil, fmt.Errorf("xbox: uninstallation does not apply to Xbox cloud games")
 }
 

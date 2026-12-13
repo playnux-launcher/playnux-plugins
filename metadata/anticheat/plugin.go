@@ -2,10 +2,12 @@ package anticheat
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
-	"github.com/playnux/core/pluginapi"
+	"github.com/playnux/core/plugins/api"
 	plugins "github.com/playnux/plugins"
 )
 
@@ -21,11 +23,11 @@ var supportedStores = map[string]bool{
 	"linux": true,
 }
 
-// Plugin adapts the AreWeAntiCheatYet catalog to the compatibility contract.
-// It does not build a UI: it declares the "anticheat" field and returns the
-// ready notice.
+// Plugin adapts the AreWeAntiCheatYet catalog to Core game-data updates.
+// It declares the "anticheat" field for the compatibility details UI.
 type Plugin struct {
-	client *Client
+	client   *Client
+	gameData pluginapi.GameDataAPI
 }
 
 // NewPlugin returns the plugin without credentials.
@@ -60,31 +62,50 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 	}
 }
 
-func (p *Plugin) WithSettings(map[string]string) pluginapi.CompatibilityPlugin {
-	return p
+func (p *Plugin) WithSettings(map[string]string) pluginapi.Plugin { return p }
+
+func (p *Plugin) SetGameDataAPI(api pluginapi.GameDataAPI) { p.gameData = api }
+
+// RefreshGameData saves anti-cheat information for the game in this plugin's
+// namespace. Image/content payloads are not fetched here.
+func (p *Plugin) RefreshGameData(ctx context.Context, gameID string) error {
+	if p.gameData == nil {
+		return fmt.Errorf("Anti-Cheat: game data API is not configured")
+	}
+	view, err := p.gameData.GetGameData(ctx, gameID, "game")
+	if err != nil {
+		return err
+	}
+	var name, storeID, storeGameID string
+	decode := func(key string, target any) {
+		if raw := view.Game[key]; len(raw) > 0 {
+			_ = json.Unmarshal(raw, target)
+		}
+	}
+	decode("name", &name)
+	decode("plugin_id", &storeID)
+	decode("game_id", &storeGameID)
+	var info Info
+	if supportedStores[strings.ToLower(strings.TrimSpace(storeID))] {
+		client := p.client
+		if client == nil {
+			client = NewClient()
+		}
+		info, err = client.Lookup(ctx, name, storeID, storeGameID)
+		if err != nil {
+			return err
+		}
+	}
+	encoded, err := json.Marshal(info)
+	if err != nil {
+		return err
+	}
+	expires := time.Now().UTC().Add(14 * 24 * time.Hour)
+	return p.gameData.AddGameData(ctx, gameID, pluginapi.GameDataUpdate{
+		Fields: map[string]json.RawMessage{"anticheat": encoded}, ExpiresAt: &expires,
+	})
 }
 
 func (p *Plugin) Configured() bool {
 	return true
-}
-
-// CompatibilityCacheTTL lets Playnux reuse reports for two weeks and keep the
-// last successful result available offline.
-func (p *Plugin) CompatibilityCacheTTL() time.Duration { return 14 * 24 * time.Hour }
-
-// Lookup returns an error when the source could not be reached, so Playnux
-// can retain its last successful result.
-func (p *Plugin) Lookup(ctx context.Context, game pluginapi.GameRef) (map[string]any, error) {
-	if !supportedStores[strings.ToLower(strings.TrimSpace(game.PluginID))] {
-		return nil, nil
-	}
-	client := p.client
-	if client == nil {
-		client = NewClient()
-	}
-	info, err := client.Lookup(ctx, game.Name, game.PluginID, game.GameID)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"anticheat": info}, nil
 }

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/playnux/core/models"
-	"github.com/playnux/core/store"
+	gamemodel "github.com/playnux/core/game"
+	"github.com/playnux/core/sources/contracts"
 	"github.com/playnux/plugins/stores/steam"
 )
 
@@ -28,7 +28,7 @@ func main() {
 	fmt.Printf("✓ Provider initialized: %s (ID: %s)\n", provider.Name(), provider.ID())
 	fmt.Printf("✓ Authenticated: %v\n", provider.IsAuthenticated())
 
-	sampleGame := &models.Game{
+	sampleGame := &gamemodel.Game{
 		GameID: "1091500",
 		Name:   "Cyberpunk 2077",
 	}

@@ -9,12 +9,12 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/playnux/core/models"
+	gamemodel "github.com/playnux/core/game"
 )
 
 // Epic's ownership records may contain only catalog identifiers, even when
 // metadata was requested. Resolve these in parallel with a bounded worker pool.
-func (e *Provider) resolveCatalog(ctx context.Context, records []epicRecord) ([]*models.Game, error) {
+func (e *Provider) resolveCatalog(ctx context.Context, records []epicRecord) ([]*gamemodel.Game, error) {
 	if len(records) == 0 {
 		return nil, nil
 	}
@@ -26,7 +26,7 @@ func (e *Provider) resolveCatalog(ctx context.Context, records []epicRecord) ([]
 	}
 	close(pending)
 
-	resolved := make([]*models.Game, len(records))
+	resolved := make([]*gamemodel.Game, len(records))
 	var wg sync.WaitGroup
 	var once sync.Once
 	var firstError error
@@ -61,7 +61,7 @@ func (e *Provider) resolveCatalog(ctx context.Context, records []epicRecord) ([]
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	var games []*models.Game
+	var games []*gamemodel.Game
 	for _, game := range resolved {
 		if game != nil {
 			games = append(games, game)

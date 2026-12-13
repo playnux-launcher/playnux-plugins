@@ -3,8 +3,8 @@ package steam
 import (
 	"testing"
 
-	"github.com/playnux/core/models"
-	"github.com/playnux/core/store"
+	gamemodel "github.com/playnux/core/game"
+	"github.com/playnux/core/sources/contracts"
 )
 
 func TestFindRuntime(t *testing.T) {
@@ -27,7 +27,7 @@ func TestFindRuntime(t *testing.T) {
 
 func TestMatchesProcessUsesSteamEnvironment(t *testing.T) {
 	provider := NewProvider()
-	game := &models.Game{GameID: "1091500"}
+	game := &gamemodel.Game{GameID: "1091500"}
 	if !provider.MatchesProcess(game, store.ProcessInfo{Env: map[string]string{"SteamAppId": "1091500"}}) {
 		t.Fatal("SteamAppId should identify the game")
 	}

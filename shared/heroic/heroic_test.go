@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/playnux/core/pluginhost"
+	pluginhost "github.com/playnux/core/plugins/host"
 )
 
 func setHome(t *testing.T) string {
