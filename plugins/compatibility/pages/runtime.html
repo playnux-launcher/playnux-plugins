@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Compatibility</title>
+</head>
+<body>
+  <form id="compat-form" class="pnx-page">
+    <fieldset id="controls" disabled style="border:0;padding:0;margin:0;background:transparent;display:grid;gap:var(--pnx-space-3);min-width:0">
+    <div class="pnx-field">
+      <label class="pnx-field__label" id="mode-label" for="mode"></label>
+      <select class="pnx-select" id="mode">
+        <option id="mode-store" value="store"></option>
+        <option id="mode-proton" value="proton"></option>
+        <option id="mode-wine" value="wine"></option>
+      </select>
+      <span class="pnx-field__hint" id="mode-hint"></span>
+    </div>
+
+    <div class="pnx-field" id="executable-field" hidden>
+      <label class="pnx-field__label" id="executable-label" for="executable"></label>
+      <div class="pnx-search-row">
+        <input class="pnx-input" id="executable" type="text" autocomplete="off" spellcheck="false" placeholder="/path/to/game.exe">
+        <button class="pnx-button pnx-button--ghost" type="button" id="browse"></button>
+      </div>
+      <span class="pnx-field__hint" id="executable-hint"></span>
+    </div>
+
+    <div class="pnx-field" id="runner-field" hidden>
+      <label class="pnx-field__label" id="runner-label" for="runner"></label>
+      <select class="pnx-select" id="runner">
+        <option value=""></option>
+      </select>
+      <div class="pnx-actions">
+        <button class="pnx-button pnx-button--ghost" type="button" id="refresh-runners"></button>
+        <button class="pnx-button pnx-button--ghost" type="button" id="install-runner"></button>
+      </div>
+    </div>
+
+    <div class="pnx-actions">
+      <button class="pnx-button pnx-button--primary" type="submit" id="apply"></button>
+      <button class="pnx-button pnx-button--ghost" type="button" id="open-steam" hidden></button>
+    </div>
+    </fieldset>
+    <p id="status" class="pnx-status" role="status" hidden></p>
+    <p id="current-command" class="pnx-field__hint" hidden></p>
+  </form>
+  <script>
+    const app = window.Playnux;
+    const $ = (id) => document.getElementById(id);
+    const form = $("compat-form");
+    const mode = $("mode");
+    const executable = $("executable");
+    const runner = $("runner");
+    const executableField = $("executable-field");
+    const runnerField = $("runner-field");
+    const openSteam = $("open-steam");
+    const status = $("status");
+    const tr = (text) => app.t(text);
+    const translateStaticText = () => {
+      document.title = tr("Compatibility");
+      $("mode-label").textContent = tr("How should this game start?");
+      $("mode-store").textContent = tr("Use store command");
+      $("mode-proton").textContent = tr("Run with Proton");
+      $("mode-wine").textContent = tr("Run with Wine");
+      $("mode-hint").textContent = tr("Store mode clears any launch override and uses the current command from the game's source.");
+      $("executable-label").textContent = tr("Windows game executable (.exe)");
+      $("browse").textContent = tr("Browse…");
+      $("executable-hint").textContent = tr("Required for direct Proton/Wine mode.");
+      $("runner-label").textContent = tr("Proton version");
+      $("refresh-runners").textContent = tr("Refresh installed runners");
+      $("install-runner").textContent = tr("Install Proton with ProtonUp-Qt");
+      $("apply").textContent = tr("Apply compatibility");
+      $("open-steam").textContent = tr("Open compatibility settings in Steam");
+    };
+    let gameId = "";
+    let sourceId = "";
+    let sourceGameId = "";
+    const parse = (raw) => typeof raw === "string" ? JSON.parse(raw) : raw;
+    const show = (text, kind) => {
+      status.hidden = false;
+      status.className = "pnx-status " + (kind === "error" ? "pnx-status--error" : "pnx-status--success");
+      status.textContent = text;
+    };
+    const setField = (fields, key) => {
+      const raw = fields?.[key];
+      if (raw === undefined || raw === null) return "";
+      return typeof raw === "string" ? raw : (raw.path || raw.value || "");
+    };
+    const syncFields = () => {
+      const direct = mode.value !== "store";
+      executableField.hidden = !direct;
+      runnerField.hidden = mode.value !== "proton";
+      openSteam.hidden = direct || sourceId !== "steam" || !sourceGameId;
+      executable.required = direct;
+      $("mode-hint").hidden = direct;
+    };
+    const load = async () => {
+      status.hidden = true;
+      $("current-command").hidden = true;
+      gameId = app.context?.gameID || "";
+      const data = await app.getGameData();
+      const fields = data.plugins?.compatibility?.fields ?? {};
+      sourceId = data.game?.plugin_id || "";
+      sourceGameId = data.game?.game_id || "";
+      let detectedExecutable = setField(fields, "executable") || data.game?.executable || "";
+      if (!detectedExecutable.toLowerCase().endsWith(".exe") && gameId) {
+        try {
+          const detected = parse(await app.run("compatibility.detect-executable", { game_id: gameId }));
+          detectedExecutable = detected?.path || "";
+        } catch { /* The person can still browse for the executable. */ }
+      }
+      executable.value = detectedExecutable;
+      const local = ["linux", "manual", "manualgame", "emulation"].includes(sourceId);
+      const inferredMode = local && executable.value.toLowerCase().endsWith(".exe") ? "proton" : "store";
+      mode.value = setField(fields, "mode") || inferredMode;
+      const savedRunner = setField(fields, "runner_path");
+      await updateRunners(savedRunner);
+      
+      syncFields();
+    };
+    const updateRunners = async (selected = runner.value) => {
+      const raw = await app.run("compatibility.list-runners", { query: "" });
+      const runners = parse(raw) || [];
+      runner.replaceChildren(new Option(tr("Automatic (newest installed)"), ""));
+      for (const item of Array.isArray(runners) ? runners : []) {
+        const path = item?.value?.path || item?.id || "";
+        if (path) runner.append(new Option(item.title || path, path));
+      }
+      if (selected && !Array.from(runner.options).some(option => option.value === selected)) {
+        runner.append(new Option(selected, selected));
+      }
+      runner.value = selected;
+    };
+    mode.addEventListener("change", syncFields);
+    $("refresh-runners").addEventListener("click", async () => {
+      const button = $("refresh-runners");
+      button.disabled = true;
+      try {
+        await updateRunners(runner.value);
+        show(tr("Runner list updated."), "ok");
+      } catch (error) {
+        show(error.message || String(error), "error");
+      } finally {
+        button.disabled = false;
+      }
+    });
+    $("install-runner").addEventListener("click", async () => {
+      const button = $("install-runner");
+      button.disabled = true;
+      try {
+        const result = parse(await app.run("compatibility.open-runner-manager", {}));
+        if (!result?.opened) throw new Error();
+        show(tr("ProtonUp-Qt opened. Install a runner, then refresh this list."), "ok");
+      } catch {
+        show(tr("ProtonUp-Qt could not be opened. Install it with your package manager or Flatpak."), "error");
+      } finally {
+        button.disabled = false;
+      }
+    });
+    $("browse").addEventListener("click", async () => {
+      try {
+        const path = await app.pickGameExecutable();
+        if (path) executable.value = path;
+      } catch (error) {
+        show(error.message || String(error), "error");
+      }
+    });
+    openSteam.addEventListener("click", async () => {
+      try {
+        await app.run("compatibility.open-store-compatibility", { source: "steam", source_id: sourceGameId });
+      } catch (error) {
+        show(error.message || String(error), "error");
+      }
+    });
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      $("controls").disabled = true;
+      try {
+        const result = parse(await app.run("compatibility.apply", { game_id: gameId, source: sourceId, settings: {
+          mode: mode.value, executable: executable.value.trim(), runner_path: runner.value,
+        } }));
+        if (!result?.applied) throw new Error(result?.error || tr("Compatibility could not be applied."));
+        const launch = await app.getGameLaunch();
+        const effective = launch?.effective;
+        if (!effective?.command) throw new Error(tr("Compatibility could not be applied."));
+        show(tr("Compatibility applied."), "ok");
+        $("current-command").textContent = tr("See the final command in Launch.");
+        $("current-command").hidden = false;
+      } catch (error) {
+        show(error.message || String(error), "error");
+      } finally {
+        $("controls").disabled = false;
+      }
+    });
+    addEventListener("playnux-ready", async () => {
+      translateStaticText();
+      $("controls").disabled = true;
+      try { await load(); $("controls").disabled = false; }
+      catch (error) { show(error.message || String(error), "error"); }
+    });
+  </script>
+</body>
+</html>

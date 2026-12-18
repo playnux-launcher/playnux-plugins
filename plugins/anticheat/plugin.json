@@ -1,0 +1,1 @@
+{"apiVersion":3,"id":"anticheat","name":"Anti-Cheat","version":"0.2.0","description":"Anti-cheat status on Linux for PC games.","kind":"compatibility","capabilities":["anti_cheat"],"slots":[{"id":"compatibility","label":"Compatibility","priority":10}],"fields":[{"key":"anticheat","entity":"game","label":"Anti-Cheat","type":"json","slot":"compatibility","priority":10}]}

@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/playnux/core/pluginapi"
+	"github.com/playnux/core/plugins/api"
 )
 
 // Artwork is a catalog image from Heroic/legendary ({type, url}).

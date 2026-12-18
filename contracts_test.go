@@ -3,13 +3,13 @@ package plugins_test
 import (
 	"testing"
 
-	"github.com/playnux/core/pluginapi"
-	"github.com/playnux/core/store"
-	"github.com/playnux/plugins/stores/emulation"
-	"github.com/playnux/plugins/stores/epic"
-	"github.com/playnux/plugins/stores/gog"
-	"github.com/playnux/plugins/stores/steam"
-	"github.com/playnux/plugins/stores/xbox"
+	"github.com/playnux/core/plugins/api"
+	"github.com/playnux/core/sources/contracts"
+	"github.com/playnux/plugins/plugins/emulation/provider"
+	"github.com/playnux/plugins/plugins/epic/provider"
+	"github.com/playnux/plugins/plugins/gog/provider"
+	"github.com/playnux/plugins/plugins/steam/provider"
+	"github.com/playnux/plugins/plugins/xbox/provider"
 )
 
 func TestStoreManifestsMatchProviderIDs(t *testing.T) {

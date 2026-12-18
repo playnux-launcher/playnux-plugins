@@ -7,7 +7,7 @@ from the host and draws the library and, optionally, Big Picture.
 
 | Folder | Surface | What it is |
 | --- | --- | --- |
-| [`steam-theme/`](steam-theme/) | both | Experimental alpha. Incomplete and excluded from release packages; build locally with `make themes` to test. |
+| [`steam-theme/`](steam-theme/) | both | Experimental alpha. Incomplete; build locally with `node build-theme.mjs` inside the theme folder to regenerate its entry files. |
 
 The contracts and the runnable examples live in the SDK:
 [`docs/THEMES.md`](https://github.com/playnux-launcher/playnux-SDK/blob/main/docs/THEMES.md) is normative, and
@@ -29,7 +29,7 @@ my-theme/
 
 | Field | Meaning |
 | --- | --- |
-| `apiVersion` | Always `1`. |
+| `apiVersion` | Always `3` for the current package contract. |
 | `id` | Lowercase, immutable, unique. It is also the folder name and the address the host serves the package from. |
 | `name`, `description`, `version` | Display metadata and exact SemVer. |
 | `kind` | `"theme"`. |
@@ -62,19 +62,22 @@ contact other hosts.
 ## How a theme runs
 
 ```text
-Playnux Core ── state/plugins/actionResult ──▶ theme frame
-             ◀── ready/action/request/preferences ──
+Playnux Core ── state/gameDataResult/trailerSources/runResult/actionResult ──▶ theme frame
+             ◀── ready/request/preferences/action/run ──
 ```
 
 - The frame attaches its listener, then sends a single `ready` message with
-  `channel: "playnux:theme"` and `version: 1`. The host only reveals the frame
+  `channel: "playnux:theme"` and `version: 2`. The host only reveals the frame
   after it.
 - The host sends `state` on readiness, on every library change, and at the start
   and end of an operation. It carries `surface`, `textScale`, `busy`,
-  `language`, `themeId`, `preferences`, and the public `games` array.
-- The theme asks for compatibility data per selected game with a `request`, and
-  sends `action` messages for launch, install, uninstall, favorite, properties,
-  and the native screens. The host validates every action and keeps
+  `language`, `reducedMotion`, `themeId`, `preferences`, and the public `games`
+  array.
+- The theme sends `request` messages for one game: `gameData`, `addGameData`,
+  `getGameLaunch`, `addGameLaunch`, and `trailerSources`. It sends `run` with a
+  namespaced plugin action ID (`plugin.action`, with JSON arguments) and gets a
+  JSON result, and `action` messages for launch, install, uninstall, favorite,
+  properties, and the native screens. The host validates every action and keeps
   confirmation, progress, and errors.
 - Big Picture is entered and left through `action` messages. The host owns the
   window, full screen, and the fade.
@@ -84,15 +87,15 @@ with `innerHTML`.
 
 ## The shared runtime
 
-Playnux serves `/theme-runtime/v1/playnux-theme.js` and `.css` to every frame.
+Playnux serves `/theme-runtime/v2/playnux-theme.js` and `.css` to every frame.
 The runtime is optional but highly recommended: it already implements the bridge
 envelope, controller and keyboard input, focus walkers, controller glyphs, the
 settings drawer, the on-screen keyboard, the Big Picture search overlay, locale
 formatting, filtering and sorting, and preference persistence.
 
 ```html
-<link rel="stylesheet" href="/theme-runtime/v1/playnux-theme.css">
-<script src="/theme-runtime/v1/playnux-theme.js"></script>
+<link rel="stylesheet" href="/theme-runtime/v2/playnux-theme.css">
+<script src="/theme-runtime/v2/playnux-theme.js"></script>
 ```
 
 ```js
@@ -108,22 +111,21 @@ its skin, its vocabulary, and its selection logic.
 
 1. Copy a starting point from
    [`Playnux-SDK/templates`](https://github.com/playnux-launcher/playnux-SDK/tree/main/templates):
-   - `minimal-theme` — one HTML file on the raw bridge;
-   - `minimal-big-picture` — the minimum controller navigation and search;
-   - `example-theme` — the complete List/Grid/Big Picture reference.
+   - [`minimal`](https://github.com/playnux-launcher/playnux-SDK/tree/main/templates/themes/minimal) — one HTML file on the raw bridge;
+   - [`big-picture`](https://github.com/playnux-launcher/playnux-SDK/tree/main/templates/themes/big-picture) — the minimum controller navigation and search;
+   - [`complete`](https://github.com/playnux-launcher/playnux-SDK/tree/main/templates/themes/complete) — the complete reference with List/Grid views, plugin data, and the settings drawer.
 2. Edit `plugin.json`: a new `id`, name, description, and version.
 3. Write the interface. Keep every size relative (`rem`, `em`, `clamp()`) and
    scale the root with `--theme-scale`, which the runtime publishes from the
    host's `textScale`.
 4. Check the frame in the development preview, then pack and install it:
 
-   ```bash
-   # in Playnux-SDK
-   make pack DIR=templates/my-theme
-   ```
+   Copy the folder into `themes/` in this repository, bump `version` in
+   `plugin.json`, then run `make test` and `make release`. The release ZIP is
+   written to `dist/<id>-<version>.zip`.
 
-   Install the ZIP with **Settings → Plugins → Store → Install from file**, then
-   pick the theme in **Appearance**.
+   Install the ZIP with **Settings → Plugins and stores… → Store → Install from
+   file…**, then pick the theme in **Appearance**.
 5. Split the source when the theme grows. `steam-theme` is the model: one folder
    per screen, a `shared/` folder for cross-screen code, and a small build
    script that concatenates them.
@@ -131,13 +133,15 @@ its skin, its vocabulary, and its selection logic.
 ## Building and previewing this repository's themes
 
 ```bash
-# rebuild steam-theme's generated app.js, app.css, and index.html,
-# then copy every theme into dist/<id>/
-make themes
+# rebuild steam-theme's generated app.js, app.css, and index.html
+cd themes/steam-theme && node build-theme.mjs && cd ../..
+# validate and package with a new version
+make test && make release
 ```
 
-The development preview reads these folders directly, so no build is needed
-while editing. From the `Playnux` checkout:
+The development preview serves the generated files from the theme folder, not
+`src/`. After editing `src/`, run `node build-theme.mjs` again before you reload
+the preview. From the `Playnux` checkout:
 
 ```bash
 make dev-view

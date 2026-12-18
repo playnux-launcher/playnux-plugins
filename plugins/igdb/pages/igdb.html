@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>IGDB</title>
+</head>
+<body>
+  <form id="igdb-form" class="pnx-page">
+    <div class="pnx-field">
+      <label class="pnx-field__label" for="client_id" id="client-id-label"></label>
+      <input class="pnx-input" id="client_id" type="text" autocomplete="off" spellcheck="false" required>
+    </div>
+    <div class="pnx-field">
+      <label class="pnx-field__label" for="client_secret" id="client-secret-label"></label>
+      <input class="pnx-input" id="client_secret" type="password" autocomplete="off" spellcheck="false">
+      <span class="pnx-field__hint" id="secret_hint"></span>
+    </div>
+    <div class="pnx-actions">
+      <button class="pnx-button pnx-button--primary" type="submit"></button>
+    </div>
+    <p id="status" class="pnx-status" role="status" hidden></p>
+  </form>
+  <script>
+    const app = window.Playnux;
+    const clientID = document.getElementById("client_id");
+    const clientSecret = document.getElementById("client_secret");
+    const secretHint = document.getElementById("secret_hint");
+    const status = document.getElementById("status");
+    const tr = (text) => app.t(text);
+    const show = (text, kind) => {
+      status.hidden = false;
+      status.className = "pnx-status " + (kind === "error" ? "pnx-status--error" : "pnx-status--success");
+      status.textContent = text;
+    };
+    const load = async () => {
+      const settings = await app.getPluginSettings();
+      clientID.value = settings.values?.client_id ?? "";
+      if (settings.saved?.client_secret) {
+        secretHint.textContent = tr("A client secret is saved. Leave the field blank to keep it.");
+      }
+    };
+    document.getElementById("igdb-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      try {
+        await app.savePluginSettings({ client_id: clientID.value.trim(), client_secret: clientSecret.value.trim() });
+        clientSecret.value = "";
+        show(tr("Credentials saved."), "ok");
+        await load();
+      } catch (error) {
+        show(error.message || String(error), "error");
+      }
+    });
+    addEventListener("playnux-ready", async () => {
+      document.getElementById("client-id-label").textContent = tr("Client ID");
+      document.getElementById("client-secret-label").textContent = tr("Client Secret");
+      document.querySelector('button[type="submit"]').textContent = tr("Save credentials");
+      secretHint.replaceChildren(document.createTextNode(tr("Register an app in the ")));
+      const portal = document.createElement("a");
+      portal.href = "https://dev.twitch.tv/console/apps";
+      portal.target = "_blank";
+      portal.rel = "noreferrer";
+      portal.textContent = tr("Twitch developer portal");
+      secretHint.append(portal, document.createTextNode(tr(" with https://localhost as redirect, choose Application Integration and Confidential type, and enable two-factor authentication.")));
+      try { await load(); }
+      catch (error) { show(error.message || String(error), "error"); }
+    });
+  </script>
+</body>
+</html>

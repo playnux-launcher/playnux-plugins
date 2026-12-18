@@ -12,7 +12,6 @@ function sendToHost(type, payload = {}) {
     theme.action(action, gameId, extra);
     return;
   }
-  if (type === "request") theme.requestPlugins(payload.gameId, payload.requestId);
 }
 
 function sendAction(action, gameId) {

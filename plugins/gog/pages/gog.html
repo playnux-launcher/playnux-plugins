@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>GOG</title>
+</head>
+<body>
+  <div class="pnx-page">
+    <div class="pnx-actions">
+      <button class="pnx-button pnx-button--primary" type="button" id="sign-in"></button>
+      <span class="pnx-field__hint" id="browser-hint"></span>
+    </div>
+    <p id="status" class="pnx-status" role="status" hidden></p>
+  </div>
+  <script>
+    const app = window.Playnux;
+    const button = document.getElementById("sign-in");
+    const status = document.getElementById("status");
+    const tr = (text) => app.t(text);
+    addEventListener("playnux-ready", () => {
+      button.textContent = tr("Sign in to GOG…");
+      document.getElementById("browser-hint").textContent = tr("A browser window opens to finish the sign-in.");
+    });
+    const show = (text, kind) => {
+      status.hidden = false;
+      status.className = "pnx-status " + (kind === "error" ? "pnx-status--error" : "pnx-status--success");
+      status.textContent = text;
+    };
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      show(tr("Waiting for sign-in…"), "ok");
+      try {
+        const raw = await app.run("gog.sign-in", {});
+        const result = typeof raw === "string" ? JSON.parse(raw) : raw;
+        const games = Number(result?.games ?? 0);
+        show(tr("Account connected.") + (games ? ` ${games} ${tr("games imported.")}` : ""), "ok");
+      } catch (error) {
+        show(error.message || String(error), "error");
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
