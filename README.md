@@ -9,20 +9,19 @@ copies under `.playnux-sdk/` and `Playnux/`, and the Makefile mirrors
 
 ## What stays built into Playnux
 
-- Local Linux games (`linux`): `.desktop` shortcuts, Flatpak, and DRM-free
-  folders.
+- Local Linux games (`linux`): `.desktop` shortcuts, and Flatpak shortcuts.
 - Manual games (`manual`): a Core domain, with no plugin.
 
 Everything else lives in this repository:
 
-- stores: `steam`, `epic`, `gog`, `xbox`, `emulation`;
-- metadata: `igdb`, `steamgriddb`;
-- misc: `protondb`, `anticheat`, `compatibility`;
+- Store plugins: `steam`, `epic`, `gog`, `xbox`, `emulation`;
+- Metadata plugins: `igdb`, `steamgriddb`;
+- Compatibility plugins: `protondb`, `anticheat`, `compatibility`;
 - themes: `steam-theme`. See [`themes/README.md`](themes/README.md).
 
 ## Folders
 
-- `plugins/<id>/`: native plugin entry point, manifest, README, implementation, pages and tests.
+- `plugins/<id>/`: native plugin entry point, manifest, README, implementation, pages and tests. Store implementations live in a `provider/` subpackage inside the same plugin.
 - `themes/<id>/`: theme manifest and assets.
 - `shared/`: common Go code.
 - `tools/`: development utilities.
