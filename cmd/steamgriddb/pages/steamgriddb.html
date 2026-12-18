@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SteamGridDB</title>
+</head>
+<body>
+  <form id="sgdb-form" class="pnx-page">
+    <div class="pnx-field">
+      <label class="pnx-field__label" for="api_key" id="api-key-label"></label>
+      <input class="pnx-input" id="api_key" type="password" autocomplete="off" spellcheck="false" required>
+      <span class="pnx-field__hint" id="key_hint"></span>
+    </div>
+    <div class="pnx-actions">
+      <button class="pnx-button pnx-button--primary" type="submit" id="save-key"></button>
+    </div>
+    <p id="status" class="pnx-status" role="status" hidden></p>
+  </form>
+  <script>
+    const app = window.Playnux;
+    const apiKey = document.getElementById("api_key");
+    const keyHint = document.getElementById("key_hint");
+    const status = document.getElementById("status");
+    const tr = (text) => app.t(text);
+    const keyURL = "https://www.steamgriddb.com/profile/preferences/api";
+    const show = (text, kind) => {
+      status.hidden = false;
+      status.className = "pnx-status " + (kind === "error" ? "pnx-status--error" : "pnx-status--success");
+      status.textContent = text;
+    };
+    const load = async () => {
+      const settings = await app.getPluginSettings();
+      if (settings.saved?.api_key) {
+        keyHint.textContent = tr("An API key is saved. Enter a new key to replace it.");
+      }
+    };
+    document.getElementById("sgdb-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      try {
+        await app.savePluginSettings({ api_key: apiKey.value.trim() });
+        apiKey.value = "";
+        show(tr("API key saved."), "ok");
+        await load();
+      } catch (error) {
+        show(error.message || String(error), "error");
+      }
+    });
+    addEventListener("playnux-ready", async () => {
+      document.getElementById("api-key-label").textContent = tr("API key");
+      document.getElementById("save-key").textContent = tr("Save API key");
+      keyHint.replaceChildren(document.createTextNode(tr("Sign in to your") + " "));
+      const link = document.createElement("a");
+      link.href = keyURL;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      link.textContent = tr("SteamGridDB API preferences");
+      keyHint.append(link, document.createTextNode(" " + tr("and generate a personal key.")));
+      try { await load(); }
+      catch (error) { show(error.message || String(error), "error"); }
+    });
+  </script>
+</body>
+</html>

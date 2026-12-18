@@ -1,50 +1,33 @@
-# Must match the tags of the Playnux binary. Go plugin package hashes include
-# build settings, so a .so built without these tags is rejected at plugin.Open.
-GO_TAGS ?= gtk3,production
+.DEFAULT_GOAL := help
+SDK_DIR ?= .playnux-sdk
+CORE_DIR ?= Playnux/core
+SDK_REF ?= main
+CORE_REF ?= main
+RELEASE_KEY_ID ?= official-2026
+PKG ?=
+PKG_ARG = $(if $(strip $(PKG)),--pkg "$(PKG)",)
+OFFLINE ?=
 
-PLUGINS := steam epic gog xbox emulation igdb steamgriddb protondb anticheat
-# All themes can be built for local testing; only RELEASE_THEMES ship in a release.
-THEMES := steam-theme
-RELEASE_THEMES :=
+.PHONY: help check test release catalog sdk-update update rpc-ping
+help: ## Show the project commands
+	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS=":.*## "} {printf "  make %-14s %s\n", $$1, $$2}'
 
-.PHONY: all check dist themes build-steam-theme clean
+check: ## Validate manifests and compare the Core API with the SDK contract
+	@$(MAKE) -C "$(SDK_DIR)" check PROJECT=.. CORE_DIR="$(abspath $(CORE_DIR))"
 
-all: check dist
+test: ## Sync SDK/Core refs, then run project and SDK contract tests
+	@$(MAKE) -C "$(SDK_DIR)" test PROJECT=.. CORE_DIR="$(abspath $(CORE_DIR))" OFFLINE="$(OFFLINE)"
 
-check:
-	go test ./...
+release: ## Build and package only packages with a new version (writes dist/)
+	@go -C "$(SDK_DIR)" run ./cmd/playnux-sdk release --project .. --core "$(abspath $(CORE_DIR))" --key-id "$(RELEASE_KEY_ID)"
 
-# The .so must be built with the same Go toolchain, tags, and path normalization
-# as the app. Both release workflows use -trimpath so separate CI checkout paths
-# do not change the shared Core package hashes.
-dist:
-	@rm -rf dist
-	@for id in $(PLUGINS); do \
-		echo "▶ $$id"; \
-		mkdir -p "dist/$$id"; \
-		go run "./cmd/$$id" --manifest > "dist/$$id/plugin.json" || exit 1; \
-		go build -trimpath -tags "$(GO_TAGS)" -buildmode=plugin -o "dist/$$id/plugin.so" "./cmd/$$id" || exit 1; \
-	done
-	@for id in $(RELEASE_THEMES); do \
-		echo "▶ theme $$id"; \
-		mkdir -p "dist/$$id"; \
-		cp -R "themes/$$id/." "dist/$$id/" || exit 1; \
-	done
-	@echo "✓ packages in dist/<id>/ (plugin.so for plugins, frontend assets for themes)"
+catalog: ## Print Playnux-catalog registry.json entries from published GitHub Releases
+	@go -C "$(SDK_DIR)" run ./cmd/playnux-sdk catalog --project .. $(PKG_ARG)
 
-# Copy only the web themes without rebuilding Go plugin binaries. The target is
-# phony because `themes/` is also a source directory in this repository.
-build-steam-theme:
-	node themes/steam-theme/build-theme.mjs
+sdk-update: ## Update the ignored SDK and Core copies to SDK_REF/CORE_REF
+	@go -C "$(SDK_DIR)" run ./cmd/playnux-sdk update --project .. --ref "$(SDK_REF)" --core-ref "$(CORE_REF)"
 
-themes: build-steam-theme
-	@for id in $(THEMES); do \
-		echo "▶ theme $$id"; \
-		rm -rf "dist/$$id"; \
-		mkdir -p "dist/$$id"; \
-		cp -R "themes/$$id/." "dist/$$id/" || exit 1; \
-	done
-	@echo "✓ themes copied to dist/<id>/"
+update: sdk-update
 
-clean:
-	rm -rf dist
+rpc-ping: ## Build the experimental out-of-process protocol sample
+	@mkdir -p dist && go build -trimpath -o dist/rpc-ping ./cmd/rpc-ping

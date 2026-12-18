@@ -1,8 +1,8 @@
 # Steam-like theme source
 
 Edit these source files. `app.js`, `app.css`, and `index.html` at the theme root
-are generated package entry points; run `node build-theme.mjs` (or `make themes`
-from the Plugins checkout) to rebuild them.
+are generated package entry points; run `node build-theme.mjs` inside the theme
+folder to rebuild them.
 
 ## Layout
 

@@ -1,6 +1,5 @@
 // Recent shelf, library grid, and selected-game summary for Big Picture.
 const recentCards = new Map();
-const preloadedArtwork = new Map();
 let bigPictureGridArtworkObserver = null;
 let previousShelfSelectionId = "";
 let shelfScrollFrame = 0;
@@ -33,30 +32,6 @@ function animateShelfScroll(target) {
     shelfScrollFrame = requestAnimationFrame(tick);
   };
   shelfScrollFrame = requestAnimationFrame(tick);
-}
-
-function preloadUpcomingArtwork(games, selectedGameId, radius = 2) {
-  const index = games.findIndex((game) => game.id === selectedGameId);
-  if (index < 0) return;
-  const upcoming = [games[index]];
-  for (let distance = 1; distance <= radius; distance++) {
-    if (games[index + distance]) upcoming.push(games[index + distance]);
-    if (games[index - distance]) upcoming.push(games[index - distance]);
-  }
-  for (const game of upcoming) {
-    const source = game.background || game.cover;
-    const urls = [thumbnailURL(source, game.background ? "banner" : "cover")];
-    for (const url of urls) {
-      if (!url || preloadedArtwork.has(url)) continue;
-      const image = new Image();
-      image.decoding = "async";
-      image.fetchPriority = "low";
-      image.src = url;
-      image.decode?.().catch(() => {});
-      preloadedArtwork.set(url, image);
-      while (preloadedArtwork.size > 5) preloadedArtwork.delete(preloadedArtwork.keys().next().value);
-    }
-  }
 }
 
 function recentGames() {
@@ -132,7 +107,6 @@ function recentCard(game, isSelected) {
 
 function renderRecentShelf() {
   const games = recentGames();
-  preloadUpcomingArtwork(games, selectedId, 1);
   const gameIds = new Set(games.map((game) => game.id));
   for (const [id, card] of recentCards) {
     if (!gameIds.has(id)) {
@@ -205,17 +179,16 @@ function tabCounts() {
 
 function renderGridCards() {
   const games = gridFilterGames();
-  preloadUpcomingArtwork(games, selectedId, 2);
   bigPictureGridArtworkObserver?.disconnect();
+  bigPictureGrid.querySelectorAll(".poster").forEach(poster => setBackgroundArtwork(poster, "", "cover"));
   bigPictureGridArtworkObserver = "IntersectionObserver" in window
     ? new IntersectionObserver((entries, observer) => {
       for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
         const poster = entry.target;
-        observer.unobserve(poster);
-        if (poster.dataset.artwork) setBackgroundArtwork(poster, poster.dataset.artwork, "cover");
+        if (!poster.isConnected) { observer.unobserve(poster); continue; }
+        setBackgroundArtwork(poster, entry.isIntersecting ? poster.dataset.artwork : "", "cover");
       }
-    }, { root: bigPictureGrid.parentElement, rootMargin: "500px 300px", threshold: 0.01 })
+    }, { root: bigPictureGrid.parentElement, rootMargin: "300px 0px", threshold: 0.01 })
     : null;
   bigPictureGrid.replaceChildren(...games.map((game) => {
     const card = element("button", `bp-grid-card ${game.installed ? "is-installed" : "is-uninstalled"}${game.id === selectedId ? " selected" : ""}`);
@@ -242,6 +215,7 @@ function renderGridCards() {
 // Single entry point the app state calls for this screen. The settings drawer
 // redraws itself from settingsRows() when it opens, so it needs no work here.
 function renderBigPicture(selectionOnly = false) {
+  if (state.surface !== "big-picture" && !bigPictureRoot.classList.contains("open")) return;
   rememberBigPictureSelection();
   byId("homeTab").classList.toggle("active", bigPictureMode === "home");
   byId("libraryTab").classList.toggle("active", bigPictureMode === "grid" && bigPictureFilter === "all");

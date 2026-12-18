@@ -21,5 +21,21 @@ func (p *Provider) Manifest() pluginapi.Manifest {
 			pluginapi.CapabilityWebLogin,
 			pluginapi.CapabilityFileSystem,
 		},
+		Actions: []pluginapi.UIAction{{ID: "gog.sign-in", Type: "login"}},
+		Screens: []pluginapi.PluginScreen{{
+			ID:          "gog",
+			Title:       "GOG",
+			Description: "Connect your GOG account to sync its library.",
+			Page:        "pages/gog.html",
+		}},
+		Translations: map[string]map[string]string{"pt-BR": {
+			"GOG": "GOG",
+			"Connect your GOG account to sync its library.": "Conecte sua conta GOG para sincronizar a biblioteca.",
+			"Sign in to GOG…":                               "Entrar em GOG…",
+			"A browser window opens to finish the sign-in.": "Uma janela do navegador abre para concluir o login.",
+			"Waiting for sign-in…":                          "Aguardando login…",
+			"Account connected.":                            "Conta conectada.",
+			"games imported.":                               "jogos importados.",
+		}},
 	}
 }

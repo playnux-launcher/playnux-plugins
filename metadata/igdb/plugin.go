@@ -57,24 +57,27 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 			{Key: "icon", Entity: pluginapi.EntityGame, Label: "Icon", Type: pluginapi.ValueURL},
 		},
 		Settings: []pluginapi.SettingField{
-			{
-				Key:         "client_id",
-				Label:       "Client ID",
-				Type:        pluginapi.SettingText,
-				Required:    true,
-				Placeholder: "Twitch application client ID",
-				Help:        "Register an app in the Twitch developer portal with https://localhost as the redirect, choose Application Integration, and select the Confidential type. Enable two-factor authentication.",
-				HelpURL:     "https://dev.twitch.tv/console/apps",
-			},
-			{
-				Key:      "client_secret",
-				Label:    "Client Secret",
-				Type:     pluginapi.SettingPassword,
-				Required: true,
-				Secret:   true,
-				Help:     "Open Manage and generate the secret with New Secret.",
-			},
+			{Key: "client_id", Required: true},
+			{Key: "client_secret", Secret: true, Required: true},
 		},
+		Screens: []pluginapi.PluginScreen{{
+			ID:          "igdb",
+			Title:       "IGDB",
+			Description: "Configure IGDB API access.",
+			Page:        "pages/igdb.html",
+		}},
+		Translations: map[string]map[string]string{"pt-BR": {
+			"IGDB":                       "IGDB",
+			"Configure IGDB API access.": "Configure o acesso à API do IGDB.",
+			"Client ID":                  "Client ID",
+			"Client Secret":              "Client Secret",
+			"Save credentials":           "Salvar credenciais",
+			"Register an app in the ":    "Registre um aplicativo no ",
+			"Twitch developer portal":    "portal de desenvolvedores da Twitch",
+			" with https://localhost as redirect, choose Application Integration and Confidential type, and enable two-factor authentication.": " com https://localhost como redirecionamento, escolha Application Integration e o tipo Confidential e ative a autenticação de dois fatores.",
+			"A client secret is saved. Leave the field blank to keep it.":                                                                      "Um client secret está salvo. Deixe o campo vazio para mantê-lo.",
+			"Credentials saved.": "Credenciais salvas.",
+		}},
 	}
 }
 
@@ -226,7 +229,8 @@ func (p *Plugin) RefreshGameData(ctx context.Context, gameID string) error {
 	if len(fields) == 0 {
 		return pluginapi.ErrMetadataNotFound
 	}
-	return p.gameData.AddGameData(ctx, gameID, pluginapi.GameDataUpdate{Game: fields})
+	_, err = p.gameData.AddGameData(ctx, gameID, pluginapi.GameDataUpdate{Game: fields})
+	return err
 }
 
 // firstEnv reads the first non-empty environment variable. The keys are the

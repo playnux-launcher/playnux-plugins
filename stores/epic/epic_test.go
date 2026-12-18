@@ -34,7 +34,7 @@ func TestDeclarativeAuthSpecs(t *testing.T) {
 	provider := NewProvider(pluginhost.NewFileSystem())
 	provider.oauthBase = "https://oauth.example"
 
-	spec := provider.CodeExchangeSpec()
+	spec := provider.codeExchangeSpec()
 	if spec.URL != "https://oauth.example/account/api/oauth/token" || spec.HTTPMethod != http.MethodPost {
 		t.Fatalf("wrong exchange spec: %+v", spec)
 	}
@@ -44,20 +44,20 @@ func TestDeclarativeAuthSpecs(t *testing.T) {
 	if spec.ExtraParameters["token_type"] != "eg1" {
 		t.Fatalf("token_type = %q", spec.ExtraParameters["token_type"])
 	}
-	refresh := provider.TokenRefreshSpec()
-	if refresh.URL != spec.URL || !refresh.BasicAuth {
-		t.Fatalf("wrong refresh spec: %+v", refresh)
+	refresh, ok := provider.OAuthRefreshSpec()
+	if !ok || refresh.URL != spec.URL || !refresh.BasicAuth {
+		t.Fatalf("wrong refresh spec: %+v (ok=%v)", refresh, ok)
 	}
 
 	auth := store.StoreAuth{AccessToken: "token-123", AccountID: "account-1", ExpiresAt: time.Now().Add(time.Hour)}
-	if err := provider.Authenticate(context.Background(), auth); err != nil {
+	if err := provider.UseCredentials(context.Background(), auth); err != nil {
 		t.Fatal(err)
 	}
 	if !provider.IsAuthenticated() {
 		t.Fatal("provider should be authenticated")
 	}
 
-	loginURL := provider.WebLogin().URL
+	loginURL := provider.loginSpec().URL
 	if !strings.Contains(loginURL, epicClientID) {
 		t.Fatalf("login URL without client id: %s", loginURL)
 	}
@@ -182,11 +182,11 @@ func TestFetchLibraryMergesCloudAndLocal(t *testing.T) {
 	provider.catalogBase = server.URL
 
 	ctx := context.Background()
-	if err := provider.Authenticate(ctx, store.StoreAuth{AccessToken: "token-123"}); err != nil {
+	if err := provider.UseCredentials(ctx, store.StoreAuth{AccessToken: "token-123"}); err != nil {
 		t.Fatal(err)
 	}
 
-	games, err := provider.FetchLibrary(ctx)
+	games, err := provider.ListOwnedGames(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

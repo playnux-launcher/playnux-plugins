@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>ProtonDB</title>
+  <style>
+    .recommendations { display: grid; gap: var(--pnx-space-2); }
+    .ranking summary { cursor: pointer; list-style-position: outside; margin-left: .7rem; }
+    .ranking summary::marker { color: var(--pnx-color-text-muted); }
+    .ranking-summary { display: grid; gap: .2rem; }
+    .ranking-best { color: var(--pnx-color-text-strong); font-size: var(--pnx-font-size-lg); font-weight: var(--pnx-font-weight-strong); }
+    .ranking-caption { color: var(--pnx-color-text-muted); font-size: var(--pnx-font-size-sm); }
+    .link-header { display: flex; align-items: center; justify-content: space-between; gap: var(--pnx-space-2); flex-wrap: wrap; }
+    .link-header > div { min-width: 0; }
+    #linked-name { display: block; }
+    #search-area { display: grid; gap: var(--pnx-space-2); }
+    .pnx-stat { background: transparent; border: 0; padding: 0; }
+    #summary-section { background: var(--pnx-color-surface); padding: var(--pnx-space-3); border-radius: var(--pnx-radius-md); }
+    .ranking { padding: var(--pnx-space-3); background: var(--pnx-color-surface); border: 1px solid var(--pnx-color-border); border-radius: var(--pnx-radius-md); }
+    .ranking ol { margin: var(--pnx-space-2) 0 0; padding: 0; list-style: none; }
+    .ranking li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--pnx-space-3); padding: var(--pnx-space-2) 0; border-top: 1px solid var(--pnx-color-border); font-variant-numeric: tabular-nums; }
+    .ranking li:first-child { font-weight: var(--pnx-font-weight-strong); color: var(--pnx-color-text-strong); }
+    .ranking .votes { display: flex; gap: var(--pnx-space-3); white-space: nowrap; }
+    .votes .positive { color: var(--pnx-color-success-text); }
+    .votes .negative { color: var(--pnx-color-error-text); }
+    #summary-section .pnx-stat__value { font-size: var(--pnx-font-size-xl); }
+    #categories-title { margin: 0; }
+    #linked-name { font-size: var(--pnx-font-size-md); overflow-wrap: anywhere; }
+    #steam-section { border-top: 1px solid var(--pnx-color-border); padding-top: var(--pnx-space-3); }
+    #summary-section { border: 1px solid var(--pnx-color-border); }
+  </style>
+</head>
+<body>
+  <div class="pnx-page">
+    <section class="pnx-section" id="summary-section" hidden>
+      <div class="pnx-meta-row">
+          <span class="pnx-field__label" id="summary-label"></span>
+        <span id="tier-badge" class="pnx-badge"></span>
+      </div>
+      <div class="pnx-stats">
+        <div class="pnx-stat">
+          <span class="pnx-stat__label" id="recommended-label"></span>
+          <span class="pnx-stat__value" id="recommended">—</span>
+        </div>
+        <div class="pnx-stat">
+          <span class="pnx-stat__label" id="reports-label"></span>
+          <span class="pnx-stat__value" id="total-reports">—</span>
+        </div>
+
+      </div>
+      <p class="pnx-field__hint" id="basis" hidden></p>
+    </section>
+    <section class="pnx-section" id="categories-section" hidden>
+      <h3 class="pnx-card__title" id="categories-title"></h3>
+      <div class="recommendations" id="categories"></div>
+    </section>
+    <section class="pnx-section" id="steam-section">
+      <div class="link-header">
+        <div>
+          <span class="pnx-field__label" id="linked-label"></span>
+          <strong id="linked-name">—</strong>
+        </div>
+        <div class="pnx-actions">
+          <button class="pnx-button pnx-button--ghost" type="button" id="change-link"></button>
+          <button class="pnx-button pnx-button--ghost" type="button" id="refresh"></button>
+        </div>
+      </div>
+      <div id="search-area" hidden>
+      <form class="pnx-search-row" id="search-form">
+        <input class="pnx-input" id="search-input" type="search" autocomplete="off" spellcheck="false"
+               placeholder="" aria-label="">
+        <button class="pnx-button pnx-button--ghost" type="submit" id="search-button"></button>
+      </form>
+      <div class="pnx-field__hint" id="search-hint"></div>
+      <div class="pnx-result-list" id="results" hidden></div>
+      </div>
+      <p id="status" class="pnx-status" role="status" hidden></p>
+    </section>
+
+  </div>
+
+  <script>
+    const app = window.Playnux;
+    const $ = (id) => document.getElementById(id);
+    const linkedName = $("linked-name");
+    const linkedLabel = $("linked-label");
+    const searchForm = $("search-form");
+    const searchInput = $("search-input");
+    const searchButton = $("search-button");
+    const searchHint = $("search-hint");
+    const results = $("results");
+    const refreshButton = $("refresh");
+    const searchArea = $("search-area");
+    const changeLink = $("change-link");
+    const status = $("status");
+    const summarySection = $("summary-section");
+    const tierBadge = $("tier-badge");
+    const recommended = $("recommended");
+    const totalReports = $("total-reports");
+    const basis = $("basis");
+    const categoriesSection = $("categories-section");
+    const categories = $("categories");
+    let gameData = null;
+
+    const parse = (raw) => {
+      if (typeof raw !== "string") return raw;
+      try { return JSON.parse(raw); } catch { return raw; }
+    };
+    const tr = (text) => app.t(text);
+    const show = (text, kind) => {
+      status.hidden = false;
+      status.className = "pnx-status " + (kind === "error" ? "pnx-status--error" : "pnx-status--success");
+      status.textContent = text;
+    };
+    const hideStatus = () => { status.hidden = true; status.textContent = ""; };
+    const setBusy = (busy) => {
+      searchButton.disabled = busy;
+      changeLink.disabled = busy;
+      for (const button of results.querySelectorAll("button")) button.disabled = busy;
+      refreshButton.disabled = busy;
+      refreshButton.textContent = busy ? tr("Updating…") : tr("Refresh reports");
+    };
+
+    const steamInfo = () => {
+      const fields = gameData?.plugins?.protondb?.fields ?? {};
+      const link = fields.steam_app;
+      if (link && typeof link === "object" && link.app_id) {
+        return { appId: String(link.app_id), name: link.name || "", source: "linked" };
+      }
+      const game = gameData?.game ?? {};
+      if (String(game.plugin_id || "").toLowerCase() === "steam" && /^\d+$/.test(String(game.game_id || ""))) {
+        return { appId: String(game.game_id), name: String(game.name || ""), source: "steam" };
+      }
+      return null;
+    };
+
+    const renderLinked = () => {
+      const info = steamInfo();
+      if (info) {
+        linkedLabel.textContent = tr("Steam game");
+        linkedName.textContent = info.name ? `${info.name} · AppID ${info.appId}` : `AppID ${info.appId}`;
+      } else {
+        linkedLabel.textContent = tr("Steam game");
+        linkedName.textContent = tr("Not linked");
+      }
+    };
+
+    const tierClass = (tier) => {
+      const value = String(tier || "").toLowerCase();
+      if (["platinum", "gold", "native"].includes(value)) return "pnx-badge pnx-badge--good";
+      if (["silver", "bronze", "pending"].includes(value)) return "pnx-badge pnx-badge--warn";
+      if (value === "borked") return "pnx-badge pnx-badge--bad";
+      return "pnx-badge";
+    };
+
+    const renderSummary = () => {
+      const fields = gameData?.plugins?.protondb?.fields ?? {};
+      const intel = fields.protondb;
+      if (!intel || typeof intel !== "object" || (steamInfo() && String(intel.app_id) !== steamInfo().appId)) {
+        summarySection.hidden = true;
+        categoriesSection.hidden = true;
+        categories.replaceChildren();
+        return;
+      }
+      summarySection.hidden = false;
+      const unavailable = intel.available === false || !intel.tier;
+      tierBadge.hidden = unavailable;
+      tierBadge.className = tierClass(intel.tier);
+      tierBadge.textContent = String(intel.tier || "").charAt(0).toUpperCase() + String(intel.tier || "").slice(1);
+      recommended.textContent = intel.recommended || (intel.available === false ? tr("No reports") : tr("No clear recommendation"));
+      totalReports.textContent = intel.total_reports ? String(intel.total_reports) : "—";
+      const note = intel.available === false
+        ? tr("No ProtonDB report was found for this game yet.")
+        : (intel.error ? tr("Unable to load ProtonDB reports.") : formatBasis(intel));
+      basis.hidden = !note;
+      basis.textContent = note;
+      renderCategories(intel);
+    };
+
+    const formatBasis = (intel) => {
+      if (intel.recommended) {
+        const count = Number(intel.positive_reports || 0);
+        const years = Number(intel.recommendation_years || 0);
+        const hardware = intel.hardware ? ` · ${tr(intel.hardware)}` : "";
+        return years ? `${count} ${tr("positive Gold or Platinum reports in the last")} ${years} ${tr(years === 1 ? "year" : "years")}${hardware}.` : `${count} ${tr("positive reports")}${hardware}`;
+      }
+      return tr("Not enough positive PC reports in the last three years to recommend a Proton build.");
+    };
+
+    const renderCategories = (intel) => {
+      categories.replaceChildren();
+      const labels = {
+        hardware_1y: tr("Matching hardware · last 12 months"),
+        hardware_3y: tr("Matching hardware · last 3 years"),
+        all_pc_3y: tr("All PCs · last 3 years"),
+      };
+      const groups = Array.isArray(intel.build_categories) ? intel.build_categories : [];
+      for (const group of groups) {
+        const card = document.createElement("details");
+        card.className = "ranking";
+        const header = document.createElement("summary");
+        const heading = document.createElement("span");
+        heading.className = "ranking-summary";
+        const title = document.createElement("strong");
+        title.className = "pnx-card__title";
+        title.textContent = labels[group.id] || tr("Build ranking");
+        const meta = document.createElement("span");
+        meta.className = "ranking-caption";
+        meta.textContent = `${tr(group.hardware || "Hardware not detected")} · ${Number(group.reports || 0)} ${tr("reports")}`;
+        const best = (group.ranked_builds || []).find(build => build.positive_reports > 0);
+        const winner = document.createElement("span");
+        winner.className = "ranking-best";
+        winner.textContent = best ? best.version : tr("No clear recommendation");
+        if (best) {
+          meta.textContent += ` · + ${best.positive_reports} / − ${best.negative_reports}`;
+        }
+        heading.append(title, winner, meta);
+        header.append(heading);
+        card.append(header);
+        const list = document.createElement("ol");
+        list.className = "pnx-list pnx-card__body";
+        for (const [index, build] of (group.ranked_builds || []).entries()) {
+          const row = document.createElement("li");
+          row.className = "ranking-row";
+          const name = document.createElement("span");
+          name.textContent = `#${index + 1} · ${build.version || tr("Unknown build")}`;
+          const counts = document.createElement("span");
+          counts.className = "votes";
+          const positive = document.createElement("span");
+          positive.className = "positive";
+          positive.textContent = `+ ${Number(build.positive_reports || 0)}`;
+          const negative = document.createElement("span");
+          negative.className = "negative";
+          negative.textContent = `− ${Number(build.negative_reports || 0)}`;
+          counts.append(positive, negative);
+          row.append(name, counts);
+          list.append(row);
+        }
+        if (!list.children.length) {
+          const empty = document.createElement("p");
+          empty.className = "pnx-field__hint";
+          empty.textContent = tr("No matching reports for this filter.");
+          card.append(empty);
+        } else {
+          card.append(list);
+        }
+        categories.append(card);
+      }
+      categoriesSection.hidden = groups.length === 0;
+    };
+
+    const render = () => {
+      renderLinked();
+      renderSummary();
+      const info = steamInfo();
+      refreshButton.hidden = !info;
+      changeLink.hidden = !info;
+      searchArea.hidden = Boolean(info);
+    };
+
+    const clearResults = () => {
+      results.replaceChildren();
+      results.hidden = true;
+    };
+
+    const renderResults = (options) => {
+      clearResults();
+      if (!options.length) {
+        searchHint.textContent = tr("No Steam games found. Try another name.");
+        return;
+      }
+      searchHint.textContent = tr("Pick the matching Steam game to link it.");
+      for (const option of options) {
+        const value = option.value && typeof option.value === "object" ? option.value : {};
+        const appId = String(value.app_id || option.id || "");
+        const name = String(value.name || option.title || "");
+        if (!appId) continue;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "pnx-result";
+        const image = document.createElement("img");
+        image.alt = "";
+        image.loading = "lazy";
+        const thumb = value.image || option.thumbnail || option.thumbnailUrl || "";
+        if (thumb) image.src = thumb;
+        const text = document.createElement("span");
+        text.className = "pnx-result__text";
+        const strong = document.createElement("strong");
+        strong.textContent = name;
+        const small = document.createElement("small");
+        small.textContent = "Steam";
+        text.append(strong, small);
+        const id = document.createElement("span");
+        id.className = "pnx-result__id";
+        id.textContent = appId;
+        button.append(image, text, id);
+        button.addEventListener("click", () => linkGame({ app_id: appId, name, image: thumb }));
+        results.append(button);
+      }
+      results.hidden = results.children.length === 0;
+    };
+
+    const search = async (query) => {
+      const value = query.trim();
+      if (value.length < 2) {
+        searchHint.textContent = tr("Type at least 2 characters to search.");
+        return [];
+      }
+      clearResults();
+      searchHint.textContent = tr("Searching the Steam store…");
+      const raw = await app.run("steam.search-games", { query: value });
+      const options = parse(raw);
+      if (!Array.isArray(options)) throw new Error(tr("Unexpected search response."));
+      renderResults(options);
+      return options;
+    };
+
+    const linkGame = async (link) => {
+      hideStatus();
+      setBusy(true);
+      try {
+        gameData = await app.addGameData({ plugins: { protondb: { fields: { steam_app: link, protondb: null } } } });
+        render();
+        clearResults();
+        await refresh();
+        show(tr("Steam game linked and reports updated."), "ok");
+      } catch (error) {
+        show(error.message || String(error), "error");
+      } finally {
+        setBusy(false);
+      }
+    };
+
+    const refresh = async () => {
+      const gameId = app.context?.gameID || "";
+      if (!gameId) throw new Error(tr("No game selected."));
+      setBusy(true);
+      try {
+        await app.run("protondb.refresh-reports", { game_id: gameId });
+        await loadData();
+      } finally {
+        setBusy(false);
+      }
+    };
+
+    const loadData = async () => {
+      gameData = await app.getGameData();
+      render();
+    };
+
+    searchForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      hideStatus();
+      try { await search(searchInput.value); }
+      catch (error) { show(error.message || String(error), "error"); }
+    });
+
+    changeLink.addEventListener("click", () => {
+      searchArea.hidden = !searchArea.hidden;
+      changeLink.setAttribute("aria-expanded", String(!searchArea.hidden));
+      if (!searchArea.hidden) {
+        searchInput.value = steamInfo()?.name || "";
+        searchInput.focus();
+      }
+    });
+
+    refreshButton.addEventListener("click", async () => {
+      hideStatus();
+      try {
+        await refresh();
+        show(tr("Reports updated."), "ok");
+      } catch (error) {
+        show(error.message || String(error), "error");
+      }
+    });
+
+    addEventListener("playnux-ready", async () => {
+      $("linked-label").textContent = tr("Steam game");
+      $("summary-label").textContent = tr("ProtonDB summary");
+      $("recommended-label").textContent = tr("Recommended Proton");
+      $("reports-label").textContent = tr("Reports");
+      $("categories-title").textContent = tr("Build recommendations");
+      changeLink.textContent = tr("Change linked game");
+      searchInput.placeholder = tr("Search the Steam store…");
+      searchInput.setAttribute("aria-label", tr("Search the Steam store"));
+      searchButton.textContent = tr("Search");
+      refreshButton.textContent = tr("Refresh reports");
+      searchHint.textContent = tr("Search by name to link this game to a Steam AppID.");
+      try {
+        await loadData();
+        const info = steamInfo();
+        const fields = gameData?.plugins?.protondb?.fields ?? {};
+        if (info && (!fields.protondb || fields.protondb.app_id !== info.appId || (fields.protondb.available && !Array.isArray(fields.protondb.build_categories)))) {
+          setBusy(true);
+          try {
+            await app.run("protondb.refresh-reports", { game_id: app.context?.gameID || "" });
+            await loadData();
+          } catch (error) {
+            show(error.message || String(error), "error");
+          } finally {
+            setBusy(false);
+          }
+        } else if (!info) {
+          const name = String(gameData?.game?.name || "").trim();
+          if (name.length >= 2) {
+            searchInput.value = name;
+            await search(name);
+          }
+        }
+      } catch (error) {
+        show(error.message || String(error), "error");
+      }
+    });
+  </script>
+</body>
+</html>

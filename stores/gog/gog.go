@@ -17,6 +17,7 @@ import (
 	"github.com/playnux/core/plugins/api"
 	"github.com/playnux/core/sources/contracts"
 	"github.com/playnux/plugins/shared/heroic"
+	"github.com/playnux/plugins/shared/loginflow"
 )
 
 // Public credentials of the Galaxy client (used by GOGdl, Heroic, Minigalaxy,
@@ -90,7 +91,7 @@ func (g *Provider) ID() string { return "gog" }
 
 func (g *Provider) Name() string { return "GOG Galaxy" }
 
-func (g *Provider) WebLogin() store.WebLoginSpec {
+func (g *Provider) loginSpec() store.WebLoginSpec {
 	return store.WebLoginSpec{
 		URL: g.authBase + "/auth?client_id=" + gogClientID +
 			"&redirect_uri=" + url.QueryEscape(gogRedirectURI) +
@@ -99,7 +100,7 @@ func (g *Provider) WebLogin() store.WebLoginSpec {
 	}
 }
 
-func (g *Provider) Authenticate(_ context.Context, auth store.StoreAuth) error {
+func (g *Provider) UseCredentials(_ context.Context, auth store.Credentials) error {
 	if auth.AccessToken == "" {
 		return fmt.Errorf("gog: access token is required")
 	}
@@ -112,12 +113,11 @@ func (g *Provider) IsAuthenticated() bool {
 	return g.auth.AccessToken != ""
 }
 
-// AuthSnapshot returns the current tokens (they may have been renewed by the Core).
-func (g *Provider) AuthSnapshot() store.StoreAuth { return g.auth }
+// UpdatedCredentials returns the current tokens (they may have been renewed by the Core).
+func (g *Provider) UpdatedCredentials() store.Credentials { return g.auth }
 
-// CodeExchangeSpec describes the code exchange performed by the Core.
-func (g *Provider) CodeExchangeSpec() store.CodeExchangeSpec {
-	return store.CodeExchangeSpec{
+func (g *Provider) codeExchangeSpec() loginflow.CodeExchange {
+	return loginflow.CodeExchange{
 		URL:          g.authBase + "/token",
 		HTTPMethod:   http.MethodGet,
 		ClientID:     gogClientID,
@@ -126,20 +126,25 @@ func (g *Provider) CodeExchangeSpec() store.CodeExchangeSpec {
 	}
 }
 
-// TokenRefreshSpec lets the Core renew the token without handing the refresh
+// Login opens GOG's login page and exchanges the code itself.
+func (g *Provider) Login(ctx context.Context, ui store.LoginUI) (store.Credentials, error) {
+	return loginflow.LoginWithCode(ctx, ui, g.Name(), g.loginSpec(), g.codeExchangeSpec(), g.client)
+}
+
+// OAuthRefreshSpec lets the Core renew the token without handing the refresh
 // token to the plugin.
-func (g *Provider) TokenRefreshSpec() store.TokenRefreshSpec {
-	return store.TokenRefreshSpec{
+func (g *Provider) OAuthRefreshSpec() (store.OAuthRefreshSpec, bool) {
+	return store.OAuthRefreshSpec{
 		URL:          g.authBase + "/token",
 		HTTPMethod:   http.MethodGet,
 		ClientID:     gogClientID,
 		ClientSecret: gogClientSecret,
-	}
+	}, true
 }
 
-// FetchLibrary merges the games installed/cached in Heroic with every product
+// ListOwnedGames merges the games installed/cached in Heroic with every product
 // of the digital account (GET /user/data/games).
-func (g *Provider) FetchLibrary(ctx context.Context) ([]*gamemodel.Game, error) {
+func (g *Provider) ListOwnedGames(ctx context.Context) ([]*gamemodel.Game, error) {
 	games := make(map[string]*gamemodel.Game)
 	for _, entry := range heroic.GOGLibrary(ctx, g.fs) {
 		game := gameFromLocal(entry)
@@ -527,8 +532,6 @@ func (g *Provider) LocateInstall(gameID string) (store.InstallInfo, bool) {
 		InstallDirectory: install.Path,
 		Executable:       install.Executable,
 		Platform:         install.Platform,
-		WineName:         install.WineName,
-		WineBinary:       install.WineBinary,
 	}, true
 }
 
@@ -544,9 +547,6 @@ func (g *Provider) Unifiable() bool { return true }
 
 // SyncIsAuthoritative: the list of owned products replaces the previous one.
 func (g *Provider) SyncIsAuthoritative() bool { return true }
-
-func (g *Provider) AllowsLocalLaunch() bool     { return true }
-func (g *Provider) SupportsCompatibility() bool { return true }
 
 func (g *Provider) UninstallCommand(game *gamemodel.Game) (string, []string, error) {
 	if game == nil || game.GameID == "" {

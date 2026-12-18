@@ -1,88 +1,79 @@
-name: Release
+name: Playnux release
 
 on:
   push:
-    tags:
-      - "v*"
+    branches:
+      - main
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  linux:
-    name: Build and publish plugin packages
+  release:
     runs-on: ubuntu-24.04
-    env:
-      # plugin.Open compares package hashes. Use the same Go toolchain as the
-      # Playnux release workflow, otherwise the .so files will not load.
-      GO_VERSION: "1.27.2"
+    timeout-minutes: 45
     steps:
-      - name: Check out the repository
-        uses: actions/checkout@v4
-
-      - name: Check out the matching Playnux Core source
+      - name: Check out the developer project with tags
         uses: actions/checkout@v4
         with:
-          repository: ${{ github.repository_owner }}/Playnux
-          ref: v0.2.1-alpha
-          path: .core-source
+          path: project
+          fetch-depth: 0
 
-      - name: Link the Core module for this build
-        run: go mod edit -replace=github.com/playnux/core=./.core-source/core
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: go.sum
-
-      - name: Install zip
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends zip
-
-      - name: Run plugin tests
-        run: make check
-
-      - name: Build plugin.so and plugin.json
-        run: make dist
-
-      - name: Package each plugin and write SHA256SUMS
+      - name: Read SDK and Core refs
+        id: refs
+        working-directory: project
         run: |
-          set -euo pipefail
-          cd dist
-          for dir in */; do
-            id="${dir%/}"
-            version="$(jq -r .version "$id/plugin.json")"
-            if [ -z "$version" ]; then
-              echo "Could not read the version of $id." >&2
-              exit 1
-            fi
-            (cd "$id" && zip -qr "../${id}-${version}.zip" .)
-          done
-          sha256sum ./*.zip > SHA256SUMS
+          echo "sdk_ref=$(jq -r '.sdkRef // "main"' playnux-sdk.json)" >> "$GITHUB_OUTPUT"
+          echo "core_ref=$(jq -r '.coreRef // "main"' playnux-sdk.json)" >> "$GITHUB_OUTPUT"
 
-      - name: Extract release notes from CHANGELOG.md
-        id: notes
+      - name: Check out the Core source
+        uses: actions/checkout@v4
+        with:
+          repository: playnux-launcher/Playnux
+          ref: ${{ steps.refs.outputs.core_ref }}
+          path: project/Playnux
+
+      - name: Check out the SDK
+        uses: actions/checkout@v4
+        with:
+          repository: playnux-launcher/playnux-SDK
+          ref: ${{ steps.refs.outputs.sdk_ref }}
+          path: project/.playnux-sdk
+
+      - name: Read the Go toolchain required by the SDK
+        id: go
+        working-directory: project/.playnux-sdk
+        run: echo "version=$(jq -r .goVersion sdk.json)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.go.outputs.version }}
+
+      - name: Install native build dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libx11-dev
+
+      - name: Run project and SDK contract tests
+        run: make -C project test OFFLINE=1
+
+      - name: Build packages with new versions
+        run: make -C project release
+
+      - name: Publish GitHub Releases
+        working-directory: project
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          version="${RELEASE_TAG#v}"
-          awk -v heading="## ${version}" '
-            $0 == heading || index($0, heading " —") == 1 { printing=1; print; next }
-            /^## / && printing { exit }
-            printing { print }
-          ' CHANGELOG.md > "$RUNNER_TEMP/plugin-release-notes.md"
-          test -s "$RUNNER_TEMP/plugin-release-notes.md" || {
-            echo "No CHANGELOG.md section found for ${version}." >&2
-            exit 1
-          }
-          echo "path=$RUNNER_TEMP/plugin-release-notes.md" >> "$GITHUB_OUTPUT"
-
-      - name: Publish the GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            dist/*.zip
-            dist/SHA256SUMS
-          fail_on_unmatched_files: true
-          body_path: ${{ steps.notes.outputs.path }}
-          generate_release_notes: true
+          if [ ! -f dist/release-plan.json ] || [ "$(jq length dist/release-plan.json)" = "0" ]; then
+            echo "No package has a new version; nothing to publish."
+            exit 0
+          fi
+          jq -c '.[]' dist/release-plan.json | while IFS= read -r item; do
+            name=$(printf '%s' "$item" | jq -r .name)
+            version=$(printf '%s' "$item" | jq -r .version)
+            tag=$(printf '%s' "$item" | jq -r .tag)
+            archive=$(printf '%s' "$item" | jq -r .archive)
+            changelog=$(printf '%s' "$item" | jq -r .changelog)
+            files=("dist/$archive" "dist/$archive.sha256" "dist/$changelog")
+            gh release create "$tag" "${files[@]}" --target "${{ github.sha }}" --title "$name $version" --notes-file "dist/$changelog"
+          done

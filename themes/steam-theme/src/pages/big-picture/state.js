@@ -269,6 +269,7 @@ function settleBigPictureBackdrop() {
   base.style.opacity = "";
   layer.style.transition = "none";
   layer.classList.remove("show");
+  setBackgroundArtwork(layer, "", "banner");
   void layer.offsetWidth;
   layer.style.transition = "";
 }
@@ -278,15 +279,10 @@ async function decodedBackdropURL(source) {
   const candidates = [...new Set([thumbnailURL(safe, "banner"), safe].filter(Boolean))];
   for (const url of candidates) {
     try {
-      let image = preloadedArtwork.get(url);
-      if (!image) {
-        image = new Image();
-        image.decoding = "async";
-        image.fetchPriority = "high";
-        preloadedArtwork.set(url, image);
-        while (preloadedArtwork.size > 5) preloadedArtwork.delete(preloadedArtwork.keys().next().value);
-        image.src = url;
-      }
+      const image = new Image();
+      image.decoding = "async";
+      image.fetchPriority = "high";
+      image.src = url;
       if (!image.complete) {
         await new Promise((resolve, reject) => {
           image.addEventListener("load", resolve, { once: true });
@@ -367,6 +363,14 @@ function closeBigPicture() {
   backdropSource = "";
   settleBigPictureBackdrop();
   bigPictureRoot.classList.remove("open");
+  setBackgroundArtwork(byId("bpbg"), "", "banner");
+  setBackgroundArtwork(byId("bpbgNext"), "", "banner");
+  bigPictureGridArtworkObserver?.disconnect();
+  bigPictureGrid.querySelectorAll(".poster").forEach(poster => setBackgroundArtwork(poster, "", "cover"));
+  recentRow.querySelectorAll(".recent-card").forEach(card => setBackgroundArtwork(card, "", "cover"));
+  bigPictureGrid.replaceChildren();
+  recentRow.replaceChildren();
+  recentCards.clear();
   settingsPanel.close();
 }
 

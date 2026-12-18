@@ -5,7 +5,7 @@ import (
 	"os"
 
 	"github.com/playnux/core/plugins/api"
-	"github.com/playnux/plugins/metadata/anticheat"
+	"github.com/playnux/plugins/misc/anticheat"
 )
 
 // NewPlugin is the entry point Playnux reads when opening the .so.

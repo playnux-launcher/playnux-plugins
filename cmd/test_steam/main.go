@@ -17,11 +17,11 @@ func main() {
 	ctx := context.Background()
 
 	// Authentication with user credentials
-	auth := store.StoreAuth{
+	auth := store.Credentials{
 		AccountID: "76561198000000000",
 		APIKey:    "test_api_key",
 	}
-	if err := provider.Authenticate(ctx, auth); err != nil {
+	if err := provider.UseCredentials(ctx, auth); err != nil {
 		log.Fatalf("Authentication error: %v", err)
 	}
 

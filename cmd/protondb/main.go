@@ -5,7 +5,7 @@ import (
 	"os"
 
 	"github.com/playnux/core/plugins/api"
-	"github.com/playnux/plugins/metadata/protondb"
+	"github.com/playnux/plugins/misc/protondb"
 )
 
 // NewPlugin is the entry point Playnux reads when opening the .so.

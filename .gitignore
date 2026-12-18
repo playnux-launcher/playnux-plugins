@@ -1,2 +1,11 @@
-dist/
+/.playnux-sdk/
+/Playnux/
+/dist/
+.cache/
+*.so
+*.dylib
+*.dll
 .DS_Store
+build/
+*.test
+*.tmp

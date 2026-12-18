@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Steam</title>
+</head>
+<body>
+  <form id="steam-form" class="pnx-page">
+    <div class="pnx-field">
+      <label class="pnx-field__label" for="account_id" id="steam-id-label"></label>
+      <div class="pnx-search-row">
+        <input class="pnx-input" id="account_id" name="account_id" type="text" autocomplete="off" spellcheck="false" required
+               placeholder="76561198000000000">
+        <button class="pnx-button pnx-button--ghost" type="button" id="detect"></button>
+      </div>
+      <span class="pnx-field__hint" id="steam-id-hint"></span>
+    </div>
+    <div class="pnx-field">
+      <label class="pnx-field__label" for="api_key" id="api-key-label"></label>
+      <input class="pnx-input" id="api_key" name="api_key" type="password" autocomplete="off" spellcheck="false">
+      <span class="pnx-field__hint" id="api_key_hint"></span>
+    </div>
+    <div class="pnx-actions">
+      <button class="pnx-button pnx-button--primary" type="submit" id="save-account"></button>
+      <span class="pnx-field__hint" id="saved-hint"></span>
+    </div>
+    <p id="status" class="pnx-status" role="status" hidden></p>
+  </form>
+  <script>
+    const app = window.Playnux;
+    const form = document.getElementById("steam-form");
+    const account = document.getElementById("account_id");
+    const apiKey = document.getElementById("api_key");
+    const hint = document.getElementById("api_key_hint");
+    const savedHint = document.getElementById("saved-hint");
+    const status = document.getElementById("status");
+    const detect = document.getElementById("detect");
+    const steamIDHint = document.getElementById("steam-id-hint");
+    const tr = (text) => app.t(text);
+    const show = (text, kind) => {
+      status.hidden = false;
+      status.className = "pnx-status " + (kind === "error" ? "pnx-status--error" : "pnx-status--success");
+      status.textContent = text;
+    };
+    const load = async () => {
+      const settings = await app.getPluginSettings();
+      account.value = settings.values?.account_id ?? "";
+      if (settings.saved?.api_key) {
+        hint.textContent = tr("A Web API key is saved. Leave the field blank to keep it.");
+      }
+      savedHint.textContent = settings.configured ? tr("Account configured.") : "";
+    };
+    detect.addEventListener("click", async () => {
+      detect.disabled = true;
+      try {
+        const raw = await app.run("steam.detect-account", {});
+        const result = typeof raw === "string" ? JSON.parse(raw) : raw;
+        if (result?.account_id) {
+          account.value = result.account_id;
+          show(tr("Account detected. Save to import the library."), "ok");
+        } else {
+          show(tr("No signed-in Steam account was found."), "error");
+        }
+      } catch (error) {
+        show(error.message || String(error), "error");
+      } finally {
+        detect.disabled = false;
+      }
+    });
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      try {
+        await app.savePluginSettings({ account_id: account.value.trim(), api_key: apiKey.value.trim() });
+        apiKey.value = "";
+        show(tr("Account saved. The library will sync now."), "ok");
+        await load();
+      } catch (error) {
+        show(error.message || String(error), "error");
+      }
+    });
+    addEventListener("playnux-ready", async () => {
+      document.getElementById("steam-id-label").textContent = tr("Steam ID");
+      document.getElementById("api-key-label").textContent = tr("Steam Web API key");
+      detect.textContent = tr("Detect account");
+      document.getElementById("save-account").textContent = tr("Save account");
+      steamIDHint.replaceChildren(document.createTextNode(tr("Find your Steam ID on your") + " "));
+      const accountLink = document.createElement("a");
+      accountLink.href = "https://store.steampowered.com/account/";
+      accountLink.target = "_blank";
+      accountLink.rel = "noreferrer";
+      accountLink.textContent = tr("Steam account page");
+      steamIDHint.append(accountLink, document.createTextNode("."));
+      hint.replaceChildren(document.createTextNode(tr("Optional. Create a key at") + " "));
+      const keyLink = document.createElement("a");
+      keyLink.href = "https://steamcommunity.com/dev/apikey";
+      keyLink.target = "_blank";
+      keyLink.rel = "noreferrer";
+      keyLink.textContent = "steamcommunity.com/dev/apikey";
+      hint.append(keyLink, document.createTextNode("."));
+      try { await load(); }
+      catch (error) { show(error.message || String(error), "error"); }
+    });
+  </script>
+</body>
+</html>

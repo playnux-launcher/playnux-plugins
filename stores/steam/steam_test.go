@@ -82,10 +82,10 @@ func TestFetchLibraryReadsPublicCommunityGames(t *testing.T) {
 
 	provider := NewProvider()
 	provider.communityBase = server.URL
-	if err := provider.Authenticate(context.Background(), store.StoreAuth{AccountID: "76561198000000000"}); err != nil {
+	if err := provider.UseCredentials(context.Background(), store.StoreAuth{AccountID: "76561198000000000"}); err != nil {
 		t.Fatal(err)
 	}
-	games, err := provider.FetchLibrary(context.Background())
+	games, err := provider.ListOwnedGames(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

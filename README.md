@@ -1,9 +1,11 @@
 # Playnux Plugins
 
-External Playnux packages. A plugin becomes a `plugin.so` loaded at runtime; a
+Official Playnux packages. A plugin becomes a `plugin.so` loaded at runtime; a
 theme is a package with `plugin.json` and frontend assets.
-Nothing here is compiled into the application, except for the shared Go code
-under `shared/`, which plugins import.
+
+This repository uses the Playnux SDK author mode: the SDK and Core are ignored
+copies under `.playnux-sdk/` and `Playnux/`, and the Makefile mirrors
+`Playnux-SDK/make-start/`.
 
 ## What stays built into Playnux
 
@@ -15,81 +17,77 @@ Everything else lives in this repository:
 
 - stores: `steam`, `epic`, `gog`, `xbox`, `emulation`;
 - metadata: `igdb`, `steamgriddb`;
-- compatibility: `protondb`, `anticheat`;
-- themes: `steam-theme`. See [`themes/README.md`](themes/README.md) for how a theme is made.
+- misc: `protondb`, `anticheat`, `compatibility`;
+- themes: `steam-theme`. See [`themes/README.md`](themes/README.md).
 
 ## Folders
 
 | Folder | What it holds |
 | --- | --- |
-| `cmd/<id>/` | The `main` package of a plugin: it exports `NewPlugin` and prints the manifest with `--manifest`. |
-| `stores/`, `metadata/` | The domain code of each plugin, one package per plugin. |
-| `shared/heroic/` | Go code two or more plugins share: Heroic and Legendary libraries, Proton folders, launch URIs. |
-| `themes/<id>/` | A theme package with a frontend entry or palette stylesheet; [`themes/README.md`](themes/README.md) is the index. |
-| `docs/` | Repository-specific documentation. Plugin contracts and examples live in the [Playnux-SDK](https://github.com/playnux-launcher/playnux-SDK). |
+| `cmd/<id>/` | One native plugin package: `main.go` (`package main`, exports `NewPlugin` and prints `--manifest`), `plugin.json`, and `README.md`. |
+| `cmd/rpc-ping/`, `cmd/test_steam/` | Internal tools without a package manifest: the experimental out-of-process plugin sample and a Steam connection helper. They are not part of any release package. |
+| `stores/`, `metadata/`, `misc/` | The domain code of each plugin, one Go package per plugin, imported by its `cmd/<id>` entry point. |
+| `shared/` | Go code two or more plugins share (Heroic/Legendary libraries, login flow, launch URIs). |
+| `themes/<id>/` | A theme package: `plugin.json`, `README.md`, and its assets. [`themes/README.md`](themes/README.md) is the index. |
+| `internal/` | Repository-only helpers. |
+
+Every package keeps its `README.md` beside `plugin.json`; that README is the
+long description shown in the plugin store and goes into the release ZIP. Installed packages use their local README, while available packages use the catalog URL. The
+short `description` stays in `plugin.json`; screenshots and other images can
+live in the package’s `images/` folder and use relative Markdown links.
+
+## Add a plugin
+
+Copy the closest SDK example from `.playnux-sdk/templates/plugins/`. Keep its
+Go implementation as the package under the matching category (`stores/`,
+`metadata/`, or `misc/`), rename its folder and manifest ID, and put the small
+entry point in `cmd/<id>/` together with `plugin.json` and `README.md` (move
+them from the copied example folder). The
+[SDK plugin guide](https://github.com/playnux-launcher/playnux-SDK/blob/main/docs/PLUGIN-GUIDE.md)
+lists the required and optional contracts. Package folders are discovered from
+`plugin.json`; there is no central version list.
 
 ## How a plugin talks to the Core
 
 A plugin never imports the database, the window, or Wails. It implements an
 interface, returns data or a command, and the Core persists, renders, or executes
-it. The runnable connection example, including manifest, settings, filesystem
-requests, and compatibility fields, lives in
-[`Playnux-SDK/templates/example-connection`](https://github.com/playnux-launcher/playnux-SDK/tree/main/templates/example-connection).
-The SDK's [`Plugin connection guide`](https://github.com/playnux-launcher/playnux-SDK/blob/main/docs/PLUGIN-CONNECTION.md)
-covers the full path, along with store and metadata examples.
+it. The runnable connection example lives in
+`.playnux-sdk/templates/plugins/misc/example-game-data`;
+[`docs/PLUGIN-CONNECTION.md`](https://github.com/playnux-launcher/playnux-SDK/blob/main/docs/PLUGIN-CONNECTION.md)
+covers the full path.
 
 ## Entry points and `cmd/`
 
-The repository has one Go module and many plugins, so each plugin has a small
-`main` package under `cmd/<id>/`. That package is only glue: it exports
-`NewPlugin` and imports the implementation from its domain folder. The Steam
-path is a representative example:
+The repository is one Go module with many plugins. Each native plugin package
+lives in `cmd/<id>/` beside its `main.go`, `plugin.json`, and `README.md`:
 
 ```text
 cmd/steam/main.go        package main, NewPlugin() -> steam.NewProvider()
-       |
        +-- imports --> stores/steam/   package steam: StoreProvider, commands, login
-       |
-       +-- go build --> dist/steam/plugin.so
-       |
-       +-- go run --manifest --> dist/steam/plugin.json
 ```
-
-The entry point is intentionally tiny:
 
 ```go
 // cmd/steam/main.go
 func NewPlugin() pluginapi.Plugin { return steam.NewProvider() }
 ```
 
-The Makefile runs the manifest printer and then the plugin build for every id:
+The same pattern maps `cmd/igdb` to `metadata/igdb` and `cmd/protondb` to
+`misc/protondb`. Themes have no Go entry.
+
+## Commands
 
 ```bash
-cd ../Playnux-Plugins
-go run ./cmd/steam --manifest > dist/steam/plugin.json
-go build -trimpath -tags "gtk3,production" -buildmode=plugin -o dist/steam/plugin.so ./cmd/steam
+make help          # show commands
+make check         # validate manifests and compare Core API with the SDK contract
+make test          # sync SDK/Core refs, then Go tests/vet plus SDK contracts
+make release       # build and package only packages with a new version (writes dist/)
+make sdk-update    # update the ignored .playnux-sdk/ and Playnux/ copies
+make catalog       # print catalog registry entries from published GitHub Releases
+make rpc-ping      # build the experimental out-of-process sample
 ```
 
-The result is the package layout Playnux loads at
-the root of `dist/steam/`: `plugin.json` and `plugin.so`. `stores/steam` is a
-normal package and is not loaded by itself; it becomes part of the `.so` through
-the `cmd/steam` import. The same pattern maps `cmd/igdb` to `metadata/igdb` and
-`cmd/protondb` to `compatibility/protondb`.
-
-The small SDK examples instead put `main.go` at the folder root. Each SDK
-example is an independent module with exactly one plugin, so the folder root is
-the `main` package and `go build -buildmode=plugin .` is enough. Here, a root
-`main.go` cannot represent nine plugins, and the `cmd/<id>` split keeps each
-entry point, reusable domain package, and output package easy to find. In both
-layouts Playnux sees only `plugin.json` and `plugin.so`; it does not care how the
-author arranged the source.
-
-## Build
-
-```bash
-make check   # tests
-make dist    # dist/<id>/plugin.so + plugin.json for plugins, frontend assets for themes
-```
+`make test` checks the remote refs in `playnux-sdk.json` (`sdkRef`/`coreRef`)
+before testing. Use `OFFLINE=1 make test` to skip the network check.
 
 Each plugin is a `main` package in `cmd/<id>` that exports `NewPlugin`. The `.so`
 is opened by Playnux with `plugin.Open`; therefore it must be compiled with the
@@ -97,38 +95,51 @@ is opened by Playnux with `plugin.Open`; therefore it must be compiled with the
 same version of `github.com/playnux/core`. Official Playnux releases are built
 with Go 1.27.2; check `GO_VERSION` in the Playnux release workflow for the
 version you are targeting, because a `.so` built with another toolchain does
-not load. The official Linux app uses
-`-tags gtk3,production`, so `GO_TAGS` in the Makefile defaults to it; a plugin
-built without those tags is rejected even when the source code is identical.
-Both the app and plugin release builds also use `-trimpath`, because their Core
-checkouts live at different paths in CI and Go includes build paths in plugin
-package hashes.
-`plugin-versions.json` at the repository root is the version source for each
-official plugin. Bump only the entries for packages that changed; the shared
-manifest helper embeds the file so the Go manifest and packaged `plugin.json`
-stay in sync.
-`make dist` also prints the Go manifest to `plugin.json` so the catalog package
-carries the same data as the code.
+not load. The official Linux app uses `-tags gtk3,production`; both builds also
+use `-trimpath`.
+
+Each package owns its exact SemVer in its `plugin.json`; `version.go` embeds
+those manifests so the compiled Go manifest uses the same version. `make check`
+validates the manifests against the Core API.
+
+## Release and publication
+
+Versions are declared in each `plugin.json`. Publication uses Git tags of the
+form `<id>-v<version>` (for example `steam-v0.2.0`) as the record of what was
+already published:
+
+- `make release` builds packages with a new version, writes
+  `dist/<id>-<version>.zip`, `.sha256`, a changelog, and
+  `dist/release-plan.json`. Packages whose tag already exists are skipped.
+- `.github/workflows/release.yml` runs `make test` and `make release`, then
+  creates one GitHub Release per item in `dist/release-plan.json`.
+- Releases from this repository are not signed. Official package signatures
+  are added in the Playnux-catalog repository; this repository has no signing
+  secret.
+
+`.github/workflows/playnux-sdk.yml` runs the project and SDK contract tests on
+every push and PR. It has read-only permissions and no signing secret.
 
 ## Install manually
 
+`make release` writes one `dist/<id>-<version>.zip` per new package, with
+`plugin.json`, `README.md`, and `plugin.so` (or the theme assets). Install it
+with **Settings → Plugins and stores → Install from file…**, or extract it into
+the plugin folder:
+
 ```bash
 mkdir -p ~/.local/share/playnux/plugins/steam
-cp dist/steam/plugin.so ~/.local/share/playnux/plugins/steam/plugin.so
-cp dist/steam/plugin.json ~/.local/share/playnux/plugins/steam/plugin.json
+unzip -o dist/steam-<version>.zip -d ~/.local/share/playnux/plugins/steam
 ```
 
-Playnux also accepts the `.so` directly in the folder, as long as its
-`plugin.json` sits beside it with the same name:
-
-```bash
-cp dist/steam/plugin.so ~/.local/share/playnux/plugins/steam.so
-cp dist/steam/plugin.json ~/.local/share/playnux/plugins/steam.json
-```
+Extract a theme ZIP into `~/.local/share/playnux/themes/<id>/` instead.
+Playnux also accepts a loose `.so` directly in the plugins folder, as long as
+its `plugin.json` sits beside it with the same base name (`steam.so` and
+`steam.json`).
 
 Playnux refuses a package without `plugin.json` or with an id, version, or
 `apiVersion` that differs from the compiled plugin. To install from the catalog
-instead of copying files, open **Settings → Plugins and stores → Plugin catalog**.
+instead of a local ZIP, open **Settings → Plugins and stores… → Store**.
 
 `PLAYNUX_PLUGIN_DIR=/another/path` changes the folder for tests. After installing
 or updating a plugin, restart Playnux; Go plugins cannot be unloaded while the
@@ -150,8 +161,8 @@ Each kind of detail has one normative home; this README only points there:
 - [`Playnux-SDK/docs/THEMES.md`](https://github.com/playnux-launcher/playnux-SDK/blob/main/docs/THEMES.md) — the
   normative contract: browser API, message bridge, the fixed Settings boundary,
   and the optional shared runtime.
-- [`Playnux-SDK/templates/`](https://github.com/playnux-launcher/playnux-SDK/tree/main/templates) — starting points:
-  `minimal-theme`, `minimal-big-picture`, and `example-theme`.
+- `.playnux-sdk/templates/themes/` — starting points: `minimal`,
+  `big-picture`, and `complete`.
 
 Appearance has two independent pickers, the library theme and the Big Picture
 theme, and each lists the packages whose `surface` matches it. Install manually
@@ -159,25 +170,25 @@ into `~/.local/share/playnux/themes/<id>/` with `plugin.json` and the assets it
 declares. Theme ids share the namespace with plugins, so `steam` is the store
 and `steam-theme` is the theme. A theme applies without restarting.
 
-`steam-theme` is still alpha and is not included in release packages. `make
-themes` builds it to `dist/steam-theme/` for local testing; `make dist` includes
-only entries in `RELEASE_THEMES`. The built-in Playnux Dark theme (`theme-playnite-dark`)
-ships inside the application, not in this repository; Playnite Light is not
-distributed here either. Big Picture Cinema is no longer packaged, because the
-built-in Big Picture now carries its larger-cover tuning: a folder left under
-`~/.local/share/playnux/themes/big-picture-cinema/` by an older install keeps
-loading until the user removes it, but a fresh install has no such theme and Big
-Picture follows its default fallback.
+`steam-theme` is alpha and stays an alpha package; `make release` packages it
+with its new version like any other package. The built-in Playnux Dark theme
+(`theme-playnite-dark`) ships inside the application, not in this repository;
+Playnite Light is not distributed here either. Big Picture Cinema is no longer
+packaged, because the built-in Big Picture now carries its larger-cover tuning:
+a folder left under `~/.local/share/playnux/themes/big-picture-cinema/` by an
+older install keeps loading until the user removes it, but a fresh install has
+no such theme and Big Picture follows its default fallback.
 
 ## Security
 
 The plugin runs inside the Playnux process through Go's `plugin` package, so it
 is not sandboxed: it has the same files, network, and processes the user has. A
-plugin with a bug can crash the application; that is why the catalog requires an
-exact PR, SemVer version, and SHA-256. The manifest capabilities gate what the
-Core hands over, not what native code can do by itself. The Core still owns the
-database, the vault, and the credentials; the plugin receives only the access
-token when it needs one.
+plugin with a bug can crash the application; that is why the catalog requires
+an exact SemVer version, a SHA-256 hash, and an Ed25519 signature. The manifest
+capabilities gate what the Core hands over, not what native code can do by
+itself. The Core still owns the database, the vault, and the credentials; the
+plugin receives the session data it needs (account, access token, cookies, API
+key, and extension), but the refresh token stays in the Core vault.
 
 A theme has no native code — the Core rejects native binaries in theme packages.
 An HTML theme runs its JavaScript in a separate frame with

@@ -19,6 +19,7 @@ import (
 
 	gamemodel "github.com/playnux/core/game"
 	"github.com/playnux/core/sources/contracts"
+	"github.com/playnux/plugins/shared/loginflow"
 )
 
 const (
@@ -77,7 +78,7 @@ func (x *Provider) Name() string { return "Xbox / Microsoft Store" }
 // WebLogin opens the official personal Microsoft account login. The redirect
 // is the loopback registered in the public client; the UI bridge captures the
 // URL before navigation completes.
-func (x *Provider) WebLogin() store.WebLoginSpec {
+func (x *Provider) loginSpec() store.WebLoginSpec {
 	if x.clientID == "" {
 		return store.WebLoginSpec{UnavailableReason: loginUnavailable}
 	}
@@ -94,7 +95,7 @@ func (x *Provider) WebLogin() store.WebLoginSpec {
 	}
 }
 
-func (x *Provider) Authenticate(_ context.Context, auth store.StoreAuth) error {
+func (x *Provider) UseCredentials(_ context.Context, auth store.Credentials) error {
 	if x.clientID == "" {
 		return fmt.Errorf("%s", loginUnavailable)
 	}
@@ -110,7 +111,7 @@ func (x *Provider) IsAuthenticated() bool {
 	return x.auth.AccessToken != ""
 }
 
-func (x *Provider) AuthSnapshot() store.StoreAuth { return x.auth }
+func (x *Provider) UpdatedCredentials() store.Credentials { return x.auth }
 
 func (x *Provider) resetChain() {
 	x.xuid = ""
@@ -118,9 +119,8 @@ func (x *Provider) resetChain() {
 	x.xstsToken = ""
 }
 
-// CodeExchangeSpec describes the Microsoft code exchange performed by the Core.
-func (x *Provider) CodeExchangeSpec() store.CodeExchangeSpec {
-	return store.CodeExchangeSpec{
+func (x *Provider) codeExchangeSpec() loginflow.CodeExchange {
+	return loginflow.CodeExchange{
 		URL:             x.tokenBase,
 		HTTPMethod:      http.MethodPost,
 		ClientID:        x.clientID,
@@ -130,16 +130,27 @@ func (x *Provider) CodeExchangeSpec() store.CodeExchangeSpec {
 	}
 }
 
-// TokenRefreshSpec lets the Core renew the token without handing the refresh
+// Login runs the Microsoft login window and exchanges the code itself.
+func (x *Provider) Login(ctx context.Context, ui store.LoginUI) (store.Credentials, error) {
+	return loginflow.LoginWithCode(ctx, ui, x.Name(), x.loginSpec(), x.codeExchangeSpec(), x.client)
+}
+
+// LoginUnavailableReason reports why Microsoft sign-in is unavailable.
+func (x *Provider) LoginUnavailableReason() string { return x.loginSpec().UnavailableReason }
+
+// OAuthRefreshSpec lets the Core renew the token without handing the refresh
 // token to the plugin.
-func (x *Provider) TokenRefreshSpec() store.TokenRefreshSpec {
-	return store.TokenRefreshSpec{
+func (x *Provider) OAuthRefreshSpec() (store.OAuthRefreshSpec, bool) {
+	if x.clientID == "" {
+		return store.OAuthRefreshSpec{}, false
+	}
+	return store.OAuthRefreshSpec{
 		URL:             x.tokenBase,
 		HTTPMethod:      http.MethodPost,
 		ClientID:        x.clientID,
 		ClientIDInBody:  true,
 		ExtraParameters: map[string]string{"scope": oauthScope},
-	}
+	}, true
 }
 
 type xboxClaims struct {
@@ -300,10 +311,10 @@ type xboxTitle struct {
 	} `json:"detail"`
 }
 
-// FetchLibrary queries the Xbox Live title history. Xbox does not expose a
+// ListOwnedGames queries the Xbox Live title history. Xbox does not expose a
 // public purchase library for consumers; the titlehub is the stable source of
 // titles associated with the account (includes Game Pass and played games).
-func (x *Provider) FetchLibrary(ctx context.Context) ([]*gamemodel.Game, error) {
+func (x *Provider) ListOwnedGames(ctx context.Context) ([]*gamemodel.Game, error) {
 	if !x.IsAuthenticated() {
 		return nil, fmt.Errorf("xbox: session is not authenticated")
 	}
@@ -481,6 +492,3 @@ func (x *Provider) Unifiable() bool { return true }
 
 // SyncIsAuthoritative: the titlehub represents the account's current history.
 func (x *Provider) SyncIsAuthoritative() bool { return true }
-
-func (x *Provider) AllowsLocalLaunch() bool     { return false }
-func (x *Provider) SupportsCompatibility() bool { return false }

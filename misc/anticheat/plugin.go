@@ -101,9 +101,10 @@ func (p *Plugin) RefreshGameData(ctx context.Context, gameID string) error {
 		return err
 	}
 	expires := time.Now().UTC().Add(14 * 24 * time.Hour)
-	return p.gameData.AddGameData(ctx, gameID, pluginapi.GameDataUpdate{
+	_, err = p.gameData.AddGameData(ctx, gameID, pluginapi.GameDataUpdate{
 		Fields: map[string]json.RawMessage{"anticheat": encoded}, ExpiresAt: &expires,
 	})
+	return err
 }
 
 func (p *Plugin) Configured() bool {

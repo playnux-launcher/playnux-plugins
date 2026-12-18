@@ -16,6 +16,7 @@ import (
 	"github.com/playnux/core/plugins/api"
 	"github.com/playnux/core/sources/contracts"
 	"github.com/playnux/plugins/shared/heroic"
+	"github.com/playnux/plugins/shared/loginflow"
 )
 
 // Public launcherAppClient2 credentials, used by every open source Epic
@@ -92,7 +93,7 @@ func (e *Provider) ID() string { return "epic" }
 
 func (e *Provider) Name() string { return "Epic Games Store" }
 
-func (e *Provider) WebLogin() store.WebLoginSpec {
+func (e *Provider) loginSpec() store.WebLoginSpec {
 	redirect := "https://www.epicgames.com/id/api/redirect?clientId=" +
 		epicClientID + "&responseType=code"
 	return store.WebLoginSpec{
@@ -102,7 +103,7 @@ func (e *Provider) WebLogin() store.WebLoginSpec {
 	}
 }
 
-func (e *Provider) Authenticate(_ context.Context, auth store.StoreAuth) error {
+func (e *Provider) UseCredentials(_ context.Context, auth store.Credentials) error {
 	if auth.AccessToken == "" {
 		return fmt.Errorf("epic: access token is required")
 	}
@@ -115,12 +116,11 @@ func (e *Provider) IsAuthenticated() bool {
 	return e.auth.AccessToken != ""
 }
 
-// AuthSnapshot returns the current tokens (they may have been renewed by the Core).
-func (e *Provider) AuthSnapshot() store.StoreAuth { return e.auth }
+// UpdatedCredentials returns the current tokens (they may have been renewed by the Core).
+func (e *Provider) UpdatedCredentials() store.Credentials { return e.auth }
 
-// CodeExchangeSpec describes the authorization code exchange performed by the Core.
-func (e *Provider) CodeExchangeSpec() store.CodeExchangeSpec {
-	return store.CodeExchangeSpec{
+func (e *Provider) codeExchangeSpec() loginflow.CodeExchange {
+	return loginflow.CodeExchange{
 		URL:             e.oauthBase + "/account/api/oauth/token",
 		HTTPMethod:      http.MethodPost,
 		ClientID:        epicClientID,
@@ -130,22 +130,27 @@ func (e *Provider) CodeExchangeSpec() store.CodeExchangeSpec {
 	}
 }
 
-// TokenRefreshSpec lets the Core renew the token without handing the refresh
+// Login opens Epic's login page and exchanges the authorization code itself.
+func (e *Provider) Login(ctx context.Context, ui store.LoginUI) (store.Credentials, error) {
+	return loginflow.LoginWithCode(ctx, ui, e.Name(), e.loginSpec(), e.codeExchangeSpec(), e.client)
+}
+
+// OAuthRefreshSpec lets the Core renew the token without handing the refresh
 // token to the plugin.
-func (e *Provider) TokenRefreshSpec() store.TokenRefreshSpec {
-	return store.TokenRefreshSpec{
+func (e *Provider) OAuthRefreshSpec() (store.OAuthRefreshSpec, bool) {
+	return store.OAuthRefreshSpec{
 		URL:             e.oauthBase + "/account/api/oauth/token",
 		HTTPMethod:      http.MethodPost,
 		ClientID:        epicClientID,
 		ClientSecret:    epicClientSecret,
 		BasicAuth:       true,
 		ExtraParameters: map[string]string{"token_type": "eg1"},
-	}
+	}, true
 }
 
-// FetchLibrary merges the local library (Heroic/Legendary) with the full
+// ListOwnedGames merges the local library (Heroic/Legendary) with the full
 // digital library of the Epic account.
-func (e *Provider) FetchLibrary(ctx context.Context) ([]*gamemodel.Game, error) {
+func (e *Provider) ListOwnedGames(ctx context.Context) ([]*gamemodel.Game, error) {
 	games := make(map[string]*gamemodel.Game)
 	for _, entry := range heroic.EpicLibrary(ctx, e.fs) {
 		game := gameFromLocal(entry)
@@ -498,8 +503,6 @@ func (e *Provider) LocateInstall(gameID string) (store.InstallInfo, bool) {
 		InstallDirectory: install.Path,
 		Executable:       install.Executable,
 		Platform:         install.Platform,
-		WineName:         install.WineName,
-		WineBinary:       install.WineBinary,
 	}, true
 }
 
@@ -520,9 +523,6 @@ func (e *Provider) Unifiable() bool { return true }
 
 // SyncIsAuthoritative: the account listing replaces the previous catalog.
 func (e *Provider) SyncIsAuthoritative() bool { return true }
-
-func (e *Provider) AllowsLocalLaunch() bool     { return true }
-func (e *Provider) SupportsCompatibility() bool { return true }
 
 func (e *Provider) UninstallCommand(game *gamemodel.Game) (string, []string, error) {
 	if game == nil || game.GameID == "" {

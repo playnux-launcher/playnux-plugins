@@ -25,7 +25,7 @@ func TestWebLoginUsesPublicClientAndLoopback(t *testing.T) {
 	provider.clientID = "test-client"
 	provider.redirectURI = "http://127.0.0.1:4242/callback"
 
-	spec := provider.WebLogin()
+	spec := provider.loginSpec()
 	if !strings.HasPrefix(spec.URL, defaultAuthorizeBase+"?") {
 		t.Fatalf("unexpected login URL: %s", spec.URL)
 	}
@@ -47,11 +47,11 @@ func TestWebLoginUsesPublicClientAndLoopback(t *testing.T) {
 func TestWebLoginRequiresConfiguredClient(t *testing.T) {
 	t.Setenv("PLAYNUX_XBOX_CLIENT_ID", "")
 	provider := NewProvider()
-	spec := provider.WebLogin()
+	spec := provider.loginSpec()
 	if spec.URL != "" || spec.UnavailableReason == "" {
 		t.Fatalf("unexpected login spec without Xbox credentials: %+v", spec)
 	}
-	if err := provider.Authenticate(context.Background(), store.StoreAuth{AccessToken: "token"}); err == nil || err.Error() != spec.UnavailableReason {
+	if err := provider.UseCredentials(context.Background(), store.StoreAuth{AccessToken: "token"}); err == nil || err.Error() != spec.UnavailableReason {
 		t.Fatalf("expected missing Microsoft registration error, got %v", err)
 	}
 }
@@ -62,7 +62,7 @@ func TestDeclarativeAuthSpecs(t *testing.T) {
 	provider.tokenBase = "https://token.example"
 	provider.redirectURI = "http://127.0.0.1:4242/callback"
 
-	exchange := provider.CodeExchangeSpec()
+	exchange := provider.codeExchangeSpec()
 	if exchange.URL != provider.tokenBase || exchange.HTTPMethod != http.MethodPost {
 		t.Fatalf("wrong exchange spec: %+v", exchange)
 	}
@@ -72,14 +72,14 @@ func TestDeclarativeAuthSpecs(t *testing.T) {
 	if exchange.ExtraParameters["scope"] != oauthScope {
 		t.Fatalf("scope = %q", exchange.ExtraParameters["scope"])
 	}
-	refresh := provider.TokenRefreshSpec()
-	if refresh.URL != provider.tokenBase || !refresh.ClientIDInBody || refresh.ClientID != "test-client" {
-		t.Fatalf("wrong refresh spec: %+v", refresh)
+	refresh, ok := provider.OAuthRefreshSpec()
+	if !ok || refresh.URL != provider.tokenBase || !refresh.ClientIDInBody || refresh.ClientID != "test-client" {
+		t.Fatalf("wrong refresh spec: %+v (ok=%v)", refresh, ok)
 	}
 
 	ctx := context.Background()
 	auth := store.StoreAuth{AccessToken: "access-1", ExpiresAt: time.Now().Add(time.Hour)}
-	if err := provider.Authenticate(ctx, auth); err != nil {
+	if err := provider.UseCredentials(ctx, auth); err != nil {
 		t.Fatal(err)
 	}
 	if provider.auth.AccessToken != "access-1" || provider.auth.RefreshToken != "" {
@@ -219,11 +219,11 @@ func TestFetchLibraryBuildsChainAndPaginates(t *testing.T) {
 
 	ctx := context.Background()
 	auth := store.StoreAuth{AccessToken: "msa-token", ExpiresAt: time.Now().Add(time.Hour)}
-	if err := provider.Authenticate(ctx, auth); err != nil {
+	if err := provider.UseCredentials(ctx, auth); err != nil {
 		t.Fatal(err)
 	}
 
-	games, err := provider.FetchLibrary(ctx)
+	games, err := provider.ListOwnedGames(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,8 +236,8 @@ func TestFetchLibraryBuildsChainAndPaginates(t *testing.T) {
 	if tokenPageCalls != 0 {
 		t.Fatalf("token should not have been refreshed: %d", tokenPageCalls)
 	}
-	if provider.AuthSnapshot().AccountID != "1234567890" {
-		t.Fatalf("XUID not saved in the session: %q", provider.AuthSnapshot().AccountID)
+	if provider.UpdatedCredentials().AccountID != "1234567890" {
+		t.Fatalf("XUID not saved in the session: %q", provider.UpdatedCredentials().AccountID)
 	}
 
 	byID := map[string]*struct {

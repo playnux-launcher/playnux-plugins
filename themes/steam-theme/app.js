@@ -361,7 +361,9 @@ function startClock() {
 // runtime; this file only binds them to the current library snapshot.
 const { matchesFilter: filterMatches, sortGames, filterGames: filterSnapshot } = window.PlaynuxTheme.data;
 
-const matchesFilter = (game, filterName) => filterMatches(game, filterName);
+const matchesFilter = (game, filterName) => filterName === "other"
+  ? !/steam/i.test(game.source || "")
+  : filterMatches(game, filterName);
 
 function sortedGames(games, sortMode) {
   return sortGames(games, sortMode, locale);
@@ -663,10 +665,13 @@ function observeRailIcon(image, source, name) {
   if (!railArtworkObserver) {
     railArtworkObserver = new IntersectionObserver((entries) => {
       for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
         const target = entry.target;
-        railArtworkObserver.unobserve(target);
-        if (target.isConnected) loadRailIcon(target, target.dataset.iconSource, target.closest(".game")?.title || name);
+        if (!target.isConnected) { railArtworkObserver.unobserve(target); continue; }
+        if (entry.isIntersecting) loadRailIcon(target, target.dataset.iconSource, target.closest(".game")?.title || name);
+        else {
+          delete target.dataset.iconRequested;
+          loadImageArtwork(target, "", "icon");
+        }
       }
     }, { root: document.querySelector(".rail"), rootMargin: "180px 0px" });
   }
@@ -981,6 +986,12 @@ function updateHeroTint(game, art) {
 }
 
 function renderHero(game) {
+  if (view !== "list" || state.surface === "big-picture") {
+    setBackgroundArtwork(hero, "", "banner");
+    byId("heroLogo").replaceChildren();
+    updateHeroTint(null, "");
+    return;
+  }
   if (!game) {
     hero.style.backgroundImage = "none";
     updateHeroTint(null, "");
@@ -1201,7 +1212,7 @@ function renderList() {
     return;
   }
 
-  setBackgroundArtwork(byId("detailCover"), game.cover || game.background, "cover");
+  setBackgroundArtwork(byId("detailCover"), view === "list" && state.surface !== "big-picture" ? game.cover || game.background : "", "cover");
   byId("description").textContent = game.description || "";
   factsInto(byId("facts"), [
     [S.developer, (game.developers || []).join(", ")],
@@ -1234,7 +1245,12 @@ function renderLibrary() {
   renderChrome();
   renderRail();
   renderList();
-  renderGrid();
+  if (view === "grid" && state.surface !== "big-picture") renderGrid();
+  else {
+    gridArtworkObserver?.disconnect();
+    grid.querySelectorAll(".poster-image").forEach(image => loadImageArtwork(image, "", "cover"));
+    grid.querySelectorAll(".tile, .grid-empty").forEach(tile => tile.remove());
+  }
 }
 
 function renderLibrarySelection() {
@@ -1272,12 +1288,14 @@ function observeGridArtwork(image, sourceUrl) {
   if (!gridArtworkObserver) {
     gridArtworkObserver = new IntersectionObserver((entries) => {
       for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
         const target = entry.target;
         const source = target.dataset.artworkSource;
-        gridArtworkObserver.unobserve(target);
-        delete target.dataset.artworkSource;
-        if (source && target.isConnected) {
+        if (!target.isConnected) { gridArtworkObserver.unobserve(target); continue; }
+        if (!entry.isIntersecting) {
+          loadImageArtwork(target, "", "cover");
+          continue;
+        }
+        if (source && !target.hasAttribute("src")) {
           target.fetchPriority = target.closest(".tile")?.classList.contains("selected") ? "high" : "low";
           loadImageArtwork(target, source, "cover", () => {
             const poster = target.parentElement;
@@ -1287,7 +1305,7 @@ function observeGridArtwork(image, sourceUrl) {
           });
         }
       }
-    }, { rootMargin: "720px 0px" });
+    }, { rootMargin: "300px 0px" });
   }
   gridArtworkObserver.observe(image);
 }
@@ -1298,7 +1316,10 @@ function renderGrid() {
   byId("gridCount").textContent = `(${games.length}/${state.games.length})`;
   grid.querySelectorAll(".tile, .grid-empty").forEach((tile) => {
     const image = tile.querySelector(".poster-image");
-    if (image) gridArtworkObserver?.unobserve(image);
+    if (image) {
+      gridArtworkObserver?.unobserve(image);
+      loadImageArtwork(image, "", "cover");
+    }
     tile.remove();
   });
   if (!games.length) {
@@ -1749,6 +1770,7 @@ function settleBigPictureBackdrop() {
   base.style.opacity = "";
   layer.style.transition = "none";
   layer.classList.remove("show");
+  setBackgroundArtwork(layer, "", "banner");
   void layer.offsetWidth;
   layer.style.transition = "";
 }
@@ -1758,15 +1780,10 @@ async function decodedBackdropURL(source) {
   const candidates = [...new Set([thumbnailURL(safe, "banner"), safe].filter(Boolean))];
   for (const url of candidates) {
     try {
-      let image = preloadedArtwork.get(url);
-      if (!image) {
-        image = new Image();
-        image.decoding = "async";
-        image.fetchPriority = "high";
-        preloadedArtwork.set(url, image);
-        while (preloadedArtwork.size > 5) preloadedArtwork.delete(preloadedArtwork.keys().next().value);
-        image.src = url;
-      }
+      const image = new Image();
+      image.decoding = "async";
+      image.fetchPriority = "high";
+      image.src = url;
       if (!image.complete) {
         await new Promise((resolve, reject) => {
           image.addEventListener("load", resolve, { once: true });
@@ -1847,6 +1864,14 @@ function closeBigPicture() {
   backdropSource = "";
   settleBigPictureBackdrop();
   bigPictureRoot.classList.remove("open");
+  setBackgroundArtwork(byId("bpbg"), "", "banner");
+  setBackgroundArtwork(byId("bpbgNext"), "", "banner");
+  bigPictureGridArtworkObserver?.disconnect();
+  bigPictureGrid.querySelectorAll(".poster").forEach(poster => setBackgroundArtwork(poster, "", "cover"));
+  recentRow.querySelectorAll(".recent-card").forEach(card => setBackgroundArtwork(card, "", "cover"));
+  bigPictureGrid.replaceChildren();
+  recentRow.replaceChildren();
+  recentCards.clear();
   settingsPanel.close();
 }
 
@@ -1985,7 +2010,6 @@ function updateKeyboardControllerHints() {
 
 // Recent shelf, library grid, and selected-game summary for Big Picture.
 const recentCards = new Map();
-const preloadedArtwork = new Map();
 let bigPictureGridArtworkObserver = null;
 let previousShelfSelectionId = "";
 let shelfScrollFrame = 0;
@@ -2018,30 +2042,6 @@ function animateShelfScroll(target) {
     shelfScrollFrame = requestAnimationFrame(tick);
   };
   shelfScrollFrame = requestAnimationFrame(tick);
-}
-
-function preloadUpcomingArtwork(games, selectedGameId, radius = 2) {
-  const index = games.findIndex((game) => game.id === selectedGameId);
-  if (index < 0) return;
-  const upcoming = [games[index]];
-  for (let distance = 1; distance <= radius; distance++) {
-    if (games[index + distance]) upcoming.push(games[index + distance]);
-    if (games[index - distance]) upcoming.push(games[index - distance]);
-  }
-  for (const game of upcoming) {
-    const source = game.background || game.cover;
-    const urls = [thumbnailURL(source, game.background ? "banner" : "cover")];
-    for (const url of urls) {
-      if (!url || preloadedArtwork.has(url)) continue;
-      const image = new Image();
-      image.decoding = "async";
-      image.fetchPriority = "low";
-      image.src = url;
-      image.decode?.().catch(() => {});
-      preloadedArtwork.set(url, image);
-      while (preloadedArtwork.size > 5) preloadedArtwork.delete(preloadedArtwork.keys().next().value);
-    }
-  }
 }
 
 function recentGames() {
@@ -2117,7 +2117,6 @@ function recentCard(game, isSelected) {
 
 function renderRecentShelf() {
   const games = recentGames();
-  preloadUpcomingArtwork(games, selectedId, 1);
   const gameIds = new Set(games.map((game) => game.id));
   for (const [id, card] of recentCards) {
     if (!gameIds.has(id)) {
@@ -2190,17 +2189,16 @@ function tabCounts() {
 
 function renderGridCards() {
   const games = gridFilterGames();
-  preloadUpcomingArtwork(games, selectedId, 2);
   bigPictureGridArtworkObserver?.disconnect();
+  bigPictureGrid.querySelectorAll(".poster").forEach(poster => setBackgroundArtwork(poster, "", "cover"));
   bigPictureGridArtworkObserver = "IntersectionObserver" in window
     ? new IntersectionObserver((entries, observer) => {
       for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
         const poster = entry.target;
-        observer.unobserve(poster);
-        if (poster.dataset.artwork) setBackgroundArtwork(poster, poster.dataset.artwork, "cover");
+        if (!poster.isConnected) { observer.unobserve(poster); continue; }
+        setBackgroundArtwork(poster, entry.isIntersecting ? poster.dataset.artwork : "", "cover");
       }
-    }, { root: bigPictureGrid.parentElement, rootMargin: "500px 300px", threshold: 0.01 })
+    }, { root: bigPictureGrid.parentElement, rootMargin: "300px 0px", threshold: 0.01 })
     : null;
   bigPictureGrid.replaceChildren(...games.map((game) => {
     const card = element("button", `bp-grid-card ${game.installed ? "is-installed" : "is-uninstalled"}${game.id === selectedId ? " selected" : ""}`);
@@ -2227,6 +2225,7 @@ function renderGridCards() {
 // Single entry point the app state calls for this screen. The settings drawer
 // redraws itself from settingsRows() when it opens, so it needs no work here.
 function renderBigPicture(selectionOnly = false) {
+  if (state.surface !== "big-picture" && !bigPictureRoot.classList.contains("open")) return;
   rememberBigPictureSelection();
   byId("homeTab").classList.toggle("active", bigPictureMode === "home");
   byId("libraryTab").classList.toggle("active", bigPictureMode === "grid" && bigPictureFilter === "all");

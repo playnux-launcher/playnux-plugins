@@ -133,16 +133,16 @@ func TestFetchLibrarySyncsOwnedGamesAndLocalInstall(t *testing.T) {
 	provider.productBase = server.URL
 
 	ctx := context.Background()
-	spec := provider.CodeExchangeSpec()
+	spec := provider.codeExchangeSpec()
 	if spec.URL != server.URL+"/token" || spec.HTTPMethod != http.MethodGet || spec.ClientID != gogClientID {
 		t.Fatalf("wrong exchange spec: %+v", spec)
 	}
 	auth := store.StoreAuth{AccessToken: "gog-token", AccountID: "user-42", ExpiresAt: time.Now().Add(time.Hour)}
-	if err := provider.Authenticate(ctx, auth); err != nil {
+	if err := provider.UseCredentials(ctx, auth); err != nil {
 		t.Fatal(err)
 	}
 
-	games, err := provider.FetchLibrary(ctx)
+	games, err := provider.ListOwnedGames(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

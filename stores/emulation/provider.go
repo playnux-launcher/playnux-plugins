@@ -48,9 +48,9 @@ func NewProvider() *Provider {
 func (p *Provider) ID() string   { return "emulation" }
 func (p *Provider) Name() string { return "Emulators" }
 
-func (p *Provider) IsLocal() bool                                       { return true }
-func (p *Provider) Authenticate(context.Context, store.StoreAuth) error { return nil }
-func (p *Provider) IsAuthenticated() bool                               { return true }
+func (p *Provider) IsLocal() bool                                           { return true }
+func (p *Provider) UseCredentials(context.Context, store.Credentials) error { return nil }
+func (p *Provider) IsAuthenticated() bool                                   { return true }
 
 // SetFolders replaces extra ROM folders. Standard EmuDeck folders are always
 // checked, and mapped folders use their chosen emulator profile.
@@ -146,7 +146,7 @@ func DefaultRoots() []string {
 	}
 }
 
-func (p *Provider) FetchLibrary(context.Context) ([]*gamemodel.Game, error) {
+func (p *Provider) ListOwnedGames(context.Context) ([]*gamemodel.Game, error) {
 	p.mu.Lock()
 	extra := append([]string(nil), p.folders...)
 	folderProfiles := make(map[string]string, len(p.folderProfiles))
@@ -184,6 +184,4 @@ func (p *Provider) FolderScope(folder string) store.FolderScope {
 	return store.FolderScope{Source: "Emulation", GameIDPrefix: "rom:" + folder + "/"}
 }
 
-func (p *Provider) Unifiable() bool             { return false }
-func (p *Provider) AllowsLocalLaunch() bool     { return true }
-func (p *Provider) SupportsCompatibility() bool { return false }
+func (p *Provider) Unifiable() bool { return false }

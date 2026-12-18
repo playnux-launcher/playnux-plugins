@@ -43,16 +43,25 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 			{Key: "icon", Entity: pluginapi.EntityGame, Label: "Icon", Type: pluginapi.ValueURL},
 		},
 		Settings: []pluginapi.SettingField{
-			{
-				Key:      "api_key",
-				Label:    "API key",
-				Type:     pluginapi.SettingPassword,
-				Required: true,
-				Secret:   true,
-				Help:     "Sign in to your SteamGridDB account, open the API preferences, and generate a personal key.",
-				HelpURL:  "https://www.steamgriddb.com/profile/preferences/api",
-			},
+			{Key: "api_key", Secret: true, Required: true},
 		},
+		Screens: []pluginapi.PluginScreen{{
+			ID:          "steamgriddb",
+			Title:       "SteamGridDB",
+			Description: "Configure SteamGridDB image search.",
+			Page:        "pages/steamgriddb.html",
+		}},
+		Translations: map[string]map[string]string{"pt-BR": {
+			"SteamGridDB":                         "SteamGridDB",
+			"Configure SteamGridDB image search.": "Configure a busca de imagens do SteamGridDB.",
+			"API key":                             "Chave da API",
+			"Sign in to your":                     "Entre nas",
+			"SteamGridDB API preferences":         "preferências de API do SteamGridDB",
+			"and generate a personal key.":        "e gere uma chave pessoal.",
+			"Save API key":                        "Salvar chave da API",
+			"An API key is saved. Enter a new key to replace it.": "Uma chave da API está salva. Informe uma nova chave para substituí-la.",
+			"API key saved.": "Chave da API salva.",
+		}},
 	}
 }
 
@@ -118,7 +127,8 @@ func (p *Plugin) RefreshGameData(ctx context.Context, gameID string) error {
 		}
 		return pluginapi.ErrMetadataNotFound
 	}
-	return p.gameData.AddGameData(ctx, gameID, pluginapi.GameDataUpdate{Game: fields})
+	_, err = p.gameData.AddGameData(ctx, gameID, pluginapi.GameDataUpdate{Game: fields})
+	return err
 }
 
 // PickArtwork searches candidate images, waits for the shared picker, imports
@@ -177,9 +187,10 @@ func (p *Plugin) PickArtwork(ctx context.Context, gameID, field, query string) e
 	if err != nil {
 		return err
 	}
-	return p.gameData.AddGameData(ctx, gameID, pluginapi.GameDataUpdate{
+	_, err = p.gameData.AddGameData(ctx, gameID, pluginapi.GameDataUpdate{
 		Game: map[string]json.RawMessage{gameField: encoded},
 	})
+	return err
 }
 
 func artworkFields(field string) (searchField, gameField string) {

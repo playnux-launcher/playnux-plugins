@@ -50,7 +50,7 @@ func (s *Provider) Name() string {
 	return "Steam"
 }
 
-func (s *Provider) Authenticate(ctx context.Context, auth store.StoreAuth) error {
+func (s *Provider) UseCredentials(ctx context.Context, auth store.Credentials) error {
 	s.auth = auth
 	if s.auth.AccountID == "" {
 		detectedID, err := detectLocalSteamID64()
@@ -63,38 +63,6 @@ func (s *Provider) Authenticate(ctx context.Context, auth store.StoreAuth) error
 
 func (s *Provider) IsAuthenticated() bool {
 	return s.auth.AccountID != "" || s.auth.APIKey != ""
-}
-
-// WebLogin describes Steam's official login window for the WebView bridge.
-func (s *Provider) WebLogin() store.WebLoginSpec {
-	return store.WebLoginSpec{
-		URL:               "https://steamcommunity.com/login/home/?goto=",
-		CookieNames:       []string{"steamLoginSecure"},
-		RedirectURLPrefix: "https://steamcommunity.com/",
-	}
-}
-
-// AuthFromCookies extrai o SteamID64 do cookie steamLoginSecure
-// (formato "<steamid>%7C%7C<token>").
-func (s *Provider) AuthFromCookies(cookies map[string]string) (store.StoreAuth, error) {
-	raw := cookies["steamLoginSecure"]
-	if raw == "" {
-		return store.StoreAuth{}, fmt.Errorf("steam: steamLoginSecure cookie was not captured")
-	}
-
-	decoded, err := url.QueryUnescape(raw)
-	if err != nil {
-		decoded = raw
-	}
-	accountID, _, _ := strings.Cut(decoded, "||")
-	if accountID == "" {
-		return store.StoreAuth{}, fmt.Errorf("steam: steamLoginSecure without SteamID64")
-	}
-
-	return store.StoreAuth{
-		AccountID: accountID,
-		Cookies:   store.FormatCookies(cookies),
-	}, nil
 }
 
 // SteamOwnedGamesResponse maps the response of the IPlayerService/GetOwnedGames endpoint
@@ -114,7 +82,7 @@ type SteamOwnedGamesResponse struct {
 	} `json:"response"`
 }
 
-// FetchLibrary syncs both the full digital library (through the Web API /
+// ListOwnedGames syncs both the full digital library (through the Web API /
 // Profile) and the games currently downloaded to the Linux disk via .acf files.
 // nonGameAppIDs lists Steam runtimes, compatibility tools, SDKs and other
 // redistributables that ship with .acf manifests but are not playable games.
@@ -162,7 +130,7 @@ func IsPlayableGame(appID, name string) bool {
 	return true
 }
 
-func (s *Provider) FetchLibrary(ctx context.Context) ([]*gamemodel.Game, error) {
+func (s *Provider) ListOwnedGames(ctx context.Context) ([]*gamemodel.Game, error) {
 	installedMap := scanLocalInstalledGames()
 	gameMap := make(map[string]*gamemodel.Game)
 
@@ -243,12 +211,6 @@ func (p *Provider) DetectLocalAccountID() (string, error) {
 	return DetectLocalAccountID()
 }
 
-// Roots exposes Steam's install folders for the RuntimeLocations contract.
-func (p *Provider) Roots() []string { return Roots() }
-
-// LibraryDirectories exposes Steam's libraries for the contract.
-func (p *Provider) LibraryDirectories() []string { return LibraryDirectories() }
-
 func ValidateAccountID(accountID string) error {
 	if len(accountID) != 17 || !strings.HasPrefix(accountID, "7656119") {
 		return fmt.Errorf("steam: invalid SteamID64 (expected 17 digits starting with 7656119)")
@@ -261,7 +223,7 @@ func ValidateAccountID(accountID string) error {
 	return nil
 }
 
-func (s *Provider) AuthSnapshot() store.StoreAuth { return s.auth }
+func (s *Provider) UpdatedCredentials() store.Credentials { return s.auth }
 
 type communityGamesXML struct {
 	Games []struct {
@@ -428,9 +390,6 @@ func (s *Provider) InstallCommand(game *gamemodel.Game) (string, []string, error
 // Unifiable allows grouping the same title across stores.
 func (s *Provider) Unifiable() bool { return true }
 
-func (s *Provider) AllowsLocalLaunch() bool     { return true }
-func (s *Provider) SupportsCompatibility() bool { return true }
-
 func (s *Provider) command(game *gamemodel.Game, action string) (string, []string, error) {
 	if game == nil || game.GameID == "" {
 		return "", nil, fmt.Errorf("steam: game without AppID")
@@ -551,6 +510,30 @@ func scanLocalInstalledGames() map[string]*gamemodel.Game {
 	}
 
 	return results
+}
+
+// LocateInstall supplies the generic installation path to consumers such as
+// Compatibility. Steam parsing remains inside the Steam provider.
+func (s *Provider) LocateInstall(gameID string) (store.InstallInfo, bool) {
+	if strings.TrimSpace(gameID) == "" {
+		return store.InstallInfo{}, false
+	}
+	for _, steamapps := range LibraryDirectories() {
+		manifestPath := filepath.Join(steamapps, "appmanifest_"+gameID+".acf")
+		content, err := os.ReadFile(manifestPath)
+		if err != nil {
+			continue
+		}
+		name, installDir, _ := parseAppManifest(string(content))
+		if name == "" || installDir == "" {
+			continue
+		}
+		path := filepath.Join(steamapps, "common", installDir)
+		if info, err := os.Stat(path); err == nil && info.IsDir() {
+			return store.InstallInfo{InstallDirectory: path, Platform: "windows"}, true
+		}
+	}
+	return store.InstallInfo{}, false
 }
 
 // Steam has used both numbered path entries and nested "path" entries.
