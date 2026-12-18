@@ -22,57 +22,12 @@ Everything else lives in this repository:
 
 ## Folders
 
-| Folder | What it holds |
-| --- | --- |
-| `cmd/<id>/` | One native plugin package: `main.go` (`package main`, exports `NewPlugin` and prints `--manifest`), `plugin.json`, and `README.md`. |
-| `cmd/rpc-ping/`, `cmd/test_steam/` | Internal tools without a package manifest: the experimental out-of-process plugin sample and a Steam connection helper. They are not part of any release package. |
-| `stores/`, `metadata/`, `misc/` | The domain code of each plugin, one Go package per plugin, imported by its `cmd/<id>` entry point. |
-| `shared/` | Go code two or more plugins share (Heroic/Legendary libraries, login flow, launch URIs). |
-| `themes/<id>/` | A theme package: `plugin.json`, `README.md`, and its assets. [`themes/README.md`](themes/README.md) is the index. |
-| `internal/` | Repository-only helpers. |
+- `plugins/<id>/`: native plugin entry point, manifest, README, implementation, pages and tests.
+- `themes/<id>/`: theme manifest and assets.
+- `shared/`: common Go code.
+- `tools/`: development utilities.
 
-Every package keeps its `README.md` beside `plugin.json`; that README is the
-long description shown in the plugin store and goes into the release ZIP. Installed packages use their local README, while available packages use the catalog URL. The
-short `description` stays in `plugin.json`; screenshots and other images can
-live in the package’s `images/` folder and use relative Markdown links.
-
-## Add a plugin
-
-Copy the closest SDK example from `.playnux-sdk/templates/plugins/`. Keep its
-Go implementation as the package under the matching category (`stores/`,
-`metadata/`, or `misc/`), rename its folder and manifest ID, and put the small
-entry point in `cmd/<id>/` together with `plugin.json` and `README.md` (move
-them from the copied example folder). The
-[SDK plugin guide](https://github.com/playnux-launcher/playnux-SDK/blob/main/docs/PLUGIN-GUIDE.md)
-lists the required and optional contracts. Package folders are discovered from
-`plugin.json`; there is no central version list.
-
-## How a plugin talks to the Core
-
-A plugin never imports the database, the window, or Wails. It implements an
-interface, returns data or a command, and the Core persists, renders, or executes
-it. The runnable connection example lives in
-`.playnux-sdk/templates/plugins/misc/example-game-data`;
-[`docs/PLUGIN-CONNECTION.md`](https://github.com/playnux-launcher/playnux-SDK/blob/main/docs/PLUGIN-CONNECTION.md)
-covers the full path.
-
-## Entry points and `cmd/`
-
-The repository is one Go module with many plugins. Each native plugin package
-lives in `cmd/<id>/` beside its `main.go`, `plugin.json`, and `README.md`:
-
-```text
-cmd/steam/main.go        package main, NewPlugin() -> steam.NewProvider()
-       +-- imports --> stores/steam/   package steam: StoreProvider, commands, login
-```
-
-```go
-// cmd/steam/main.go
-func NewPlugin() pluginapi.Plugin { return steam.NewProvider() }
-```
-
-The same pattern maps `cmd/igdb` to `metadata/igdb` and `cmd/protondb` to
-`misc/protondb`. Themes have no Go entry.
+Copy an SDK template into `plugins/<id>/`, rename its manifest ID and implement the public contracts. The manifest owns the package version. The README and its images are included in the release archive.
 
 ## Commands
 
@@ -89,7 +44,7 @@ make rpc-ping      # build the experimental out-of-process sample
 `make test` checks the remote refs in `playnux-sdk.json` (`sdkRef`/`coreRef`)
 before testing. Use `OFFLINE=1 make test` to skip the network check.
 
-Each plugin is a `main` package in `cmd/<id>` that exports `NewPlugin`. The `.so`
+Each plugin is a `main` package in `plugins/<id>` that exports `NewPlugin`. The `.so`
 is opened by Playnux with `plugin.Open`; therefore it must be compiled with the
 **same Go version and build tags** used for the Playnux binary and against the
 same version of `github.com/playnux/core`. Official Playnux releases are built

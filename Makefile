@@ -30,4 +30,4 @@ sdk-update: ## Update the ignored SDK and Core copies to SDK_REF/CORE_REF
 update: sdk-update
 
 rpc-ping: ## Build the experimental out-of-process protocol sample
-	@mkdir -p dist && go build -trimpath -o dist/rpc-ping ./cmd/rpc-ping
+	@mkdir -p dist && go build -trimpath -o dist/rpc-ping ./tools/rpc-ping

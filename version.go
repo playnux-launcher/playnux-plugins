@@ -9,11 +9,11 @@ import (
 )
 
 // Each package owns its version in the plugin.json rooted in its package folder
-// (cmd/<id>/ for native plugins and themes/<id>/ for themes). Embedding the
+// (plugins/<id>/ for native plugins and themes/<id>/ for themes). Embedding the
 // manifests lets the Go entry points use that same version without a second
 // central version table.
 //
-//go:embed cmd/*/plugin.json themes/*/plugin.json
+//go:embed plugins/*/plugin.json themes/*/plugin.json
 var packageManifests embed.FS
 
 var versions = loadVersions()
@@ -21,7 +21,7 @@ var versions = loadVersions()
 func loadVersions() map[string]string {
 	result := make(map[string]string)
 	for _, pattern := range []string{
-		"cmd/*/plugin.json",
+		"plugins/*/plugin.json",
 		"themes/*/plugin.json",
 	} {
 		files, err := fs.Glob(packageManifests, pattern)
