@@ -37,7 +37,7 @@
     document.getElementById("sgdb-form").addEventListener("submit", async (event) => {
       event.preventDefault();
       try {
-        await app.savePluginSettings({ api_key: apiKey.value.trim() });
+        await app.addPluginSettings({ values: { api_key: apiKey.value.trim() } });
         apiKey.value = "";
         show(tr("API key saved."), "ok");
         await load();

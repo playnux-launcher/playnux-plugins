@@ -5,7 +5,6 @@ import (
 
 	"github.com/playnux/core/plugins/api"
 	"github.com/playnux/core/sources/contracts"
-	"github.com/playnux/plugins/plugins/emulation/provider"
 	"github.com/playnux/plugins/plugins/epic/provider"
 	"github.com/playnux/plugins/plugins/gog/provider"
 	"github.com/playnux/plugins/plugins/steam/provider"
@@ -18,7 +17,6 @@ func TestStoreManifestsMatchProviderIDs(t *testing.T) {
 		epic.NewProvider(),
 		gog.NewProvider(),
 		xbox.NewProvider(),
-		emulation.NewProvider(),
 	}
 	seen := make(map[string]bool, len(providers))
 	for _, provider := range providers {

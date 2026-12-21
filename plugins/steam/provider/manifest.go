@@ -8,12 +8,14 @@ import (
 // Manifest declares Steam's source capabilities and the System UI it needs.
 func (p *Provider) Manifest() pluginapi.Manifest {
 	return pluginapi.Manifest{
-		APIVersion:  pluginapi.SupportedAPIVersion,
-		ID:          "steam",
-		Name:        "Steam",
-		Version:     plugins.Version("steam"),
-		Description: "Local Steam library and web sign-in.",
-		Kind:        pluginapi.KindStore,
+		APIVersion:      pluginapi.SupportedAPIVersion,
+		APIMinorVersion: pluginapi.SupportedAPIMinorVersion,
+		ID:              "steam",
+		Name:            "Steam",
+		Version:         plugins.Version("steam"),
+		Description:     "Local Steam library and web sign-in.",
+		Icon:            "assets/icon.png",
+		Kind:            pluginapi.KindStore,
 		Capabilities: []pluginapi.Capability{
 			pluginapi.CapabilityLibrary,
 			pluginapi.CapabilityLaunch,

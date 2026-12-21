@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -27,12 +28,13 @@ func newPlugin() *Plugin {
 
 func (p *Plugin) Manifest() pluginapi.Manifest {
 	return pluginapi.Manifest{
-		APIVersion:  pluginapi.SupportedAPIVersion,
-		ID:          "steamgriddb",
-		Name:        "SteamGridDB",
-		Version:     plugins.Version("steamgriddb"),
-		Description: "Covers, backgrounds, logos, and icons from SteamGridDB.",
-		Kind:        pluginapi.KindMetadata,
+		APIVersion:      pluginapi.SupportedAPIVersion,
+		APIMinorVersion: pluginapi.SupportedAPIMinorVersion,
+		ID:              "steamgriddb",
+		Name:            "SteamGridDB",
+		Version:         plugins.Version("steamgriddb"),
+		Description:     "Covers, backgrounds, logos, and icons from SteamGridDB.",
+		Kind:            pluginapi.KindMetadata,
 		Capabilities: []pluginapi.Capability{
 			pluginapi.CapabilityArtwork,
 		},
@@ -44,6 +46,9 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 		},
 		Settings: []pluginapi.SettingField{
 			{Key: "api_key", Secret: true, Required: true},
+		},
+		Actions: []pluginapi.UIAction{
+			{ID: "steamgriddb.pick-artwork", Type: "pick_artwork"},
 		},
 		Screens: []pluginapi.PluginScreen{{
 			ID:          "steamgriddb",
@@ -93,26 +98,27 @@ func (p *Plugin) RefreshGameData(ctx context.Context, gameID string) error {
 		return err
 	}
 	fields := make(map[string]json.RawMessage)
-	var importErr error
-	for key, value := range map[string]string{
-		"cover_image": art.Cover, "background_image": art.Background,
-		"logo_image": art.Logo, "icon": art.Icon,
+	var importErrors []error
+	for _, candidate := range []struct{ field, url string }{
+		{"cover_image", art.Cover}, {"background_image", art.Background},
+		{"logo_image", art.Logo}, {"icon", art.Icon},
 	} {
-		if value == "" {
+		if candidate.url == "" {
 			continue
 		}
+		key := candidate.field
 		var current string
 		_ = json.Unmarshal(view.Game[key], &current)
 		if strings.TrimSpace(current) != "" {
 			continue
 		}
 		if p.artwork == nil {
-			importErr = fmt.Errorf("SteamGridDB: artwork API is not configured")
+			importErrors = append(importErrors, fmt.Errorf("%s: artwork API is not configured", key))
 			continue
 		}
-		path, err := p.artwork.DownloadArtwork(ctx, value)
+		path, err := p.artwork.DownloadArtwork(ctx, candidate.url)
 		if err != nil {
-			importErr = err
+			importErrors = append(importErrors, fmt.Errorf("%s: %w", key, err))
 			continue
 		}
 		encoded, err := json.Marshal(path)
@@ -122,8 +128,8 @@ func (p *Plugin) RefreshGameData(ctx context.Context, gameID string) error {
 		fields[key] = encoded
 	}
 	if len(fields) == 0 {
-		if importErr != nil {
-			return fmt.Errorf("SteamGridDB: could not import artwork: %w", importErr)
+		if len(importErrors) > 0 {
+			return fmt.Errorf("SteamGridDB: could not import artwork: %w", errors.Join(importErrors...))
 		}
 		return pluginapi.ErrMetadataNotFound
 	}

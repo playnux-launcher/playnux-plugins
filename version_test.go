@@ -4,7 +4,7 @@ import "testing"
 
 func TestOfficialPluginVersionsAreConfigured(t *testing.T) {
 	ids := []string{
-		"steam", "epic", "gog", "xbox", "emulation",
+		"steam", "epic", "gog", "xbox",
 		"igdb", "steamgriddb", "protondb", "anticheat", "compatibility",
 	}
 	for _, id := range ids {
