@@ -6,18 +6,56 @@ let readyOnly = false;
 let railSort = "name";
 const collapsedRailGroups = new Set();
 const railGameRows = new Map();
+let railLayoutSignature = "";
 let backgroundArtworkRequestID = 0;
 let railArtworkObserver = null;
 let backgroundArtworkObserver = null;
 const pendingBackgroundArtwork = new WeakMap();
+const backgroundArtworkTimers = new WeakMap();
+const HERO_ART_REVEAL_TIMEOUT_MS = 4000;
+let heroArtSequence = 0;
+let heroVisibleLayer = "heroArtA";
+
+function setHeroArtwork(source) {
+  const layers = [byId("heroArtA"), byId("heroArtB")];
+  if (layers.some((layer) => !layer)) {
+    console.error("Steam-like hero artwork layers are missing from the library markup.");
+    return;
+  }
+  const safe = source ? safeArtworkURL(source) : "";
+  const current = layers.find((layer) => layer.id === heroVisibleLayer) || layers[0];
+  const incoming = layers.find((layer) => layer !== current);
+  const sequence = ++heroArtSequence;
+  if (!safe) {
+    current.classList.remove("is-visible");
+    incoming.classList.remove("is-visible");
+    setBackgroundArtwork(current, "", "banner");
+    setBackgroundArtwork(incoming, "", "banner");
+    return;
+  }
+  if (current.dataset.artworkSource === safe && current.classList.contains("is-visible")) return;
+  incoming.classList.remove("is-visible");
+  setBackgroundArtwork(incoming, safe, "banner");
+  const startedAt = performance.now();
+  const reveal = () => {
+    if (sequence !== heroArtSequence || !incoming.isConnected || incoming.dataset.artworkSource !== safe || incoming.dataset.artworkRole !== "banner") return;
+    incoming.classList.add("is-visible");
+    current.classList.remove("is-visible");
+    heroVisibleLayer = incoming.id;
+  };
+  const checkReady = (now) => {
+    if (sequence !== heroArtSequence || incoming.dataset.artworkSource !== safe || incoming.dataset.artworkRole !== "banner") return;
+    if (incoming.dataset.artworkOptimized === "true" && incoming.style.backgroundImage && incoming.style.backgroundImage !== "none") {
+      requestAnimationFrame(reveal);
+    } else if (now - startedAt < HERO_ART_REVEAL_TIMEOUT_MS) {
+      requestAnimationFrame(checkReady);
+    }
+  };
+  requestAnimationFrame(checkReady);
+}
 
 function railGamesList() {
-  const filtered = state.games.filter((game) => {
-    if (filter !== "all" && !matchesFilter(game, filter)) return false;
-    if (readyOnly && !game.installed) return false;
-    return !query.trim() || String(game.name).toLowerCase().includes(query.trim().toLowerCase());
-  });
-  return sortedGames(filtered, railSort);
+  return railGameResults;
 }
 
 function thumbnailURL(sourceUrl, role, elementNode) {
@@ -28,12 +66,14 @@ function loadImageArtwork(image, sourceUrl, role, onFailure) {
   loadArtwork(image, sourceUrl, role, onFailure);
 }
 
-function setBackgroundArtwork(node, sourceUrl, role) {
-  const source = safeArtworkURL(sourceUrl);
-  if (node.dataset.artworkSource === source
-    && (node.dataset.thumbnailPending === "true"
-      || (node.style.backgroundImage && node.dataset.artworkOptimized !== "false"))) return;
+function backgroundArtworkPixels(url) {
+  const match = /\/(?:width|height)\/(\d+)\?src=/.exec(url || "");
+  return match ? Number(match[1]) : 0;
+}
+
+function startBackgroundArtwork(node, source, role) {
   node.dataset.artworkSource = source;
+  node.dataset.artworkRole = role;
   node.dataset.artworkOptimized = "false";
   const requestID = String(++backgroundArtworkRequestID);
   node.dataset.artworkRequest = requestID;
@@ -41,19 +81,37 @@ function setBackgroundArtwork(node, sourceUrl, role) {
   if (!source) {
     pendingBackgroundArtwork.delete(node);
     backgroundArtworkObserver?.unobserve(node);
+    delete node.dataset.artworkURL;
     setArtwork(node, "");
     return;
   }
+  const optimizable = /^(https:\/\/|\/artwork\/)/i.test(source);
   const thumbnail = thumbnailURL(source, role, node);
   node.dataset.artworkURL = thumbnail;
-  if (thumbnail === source) {
-    setArtwork(node, "");
-    pendingBackgroundArtwork.set(node, { source, role });
-    observeBackgroundArtwork(node);
+  pendingBackgroundArtwork.set(node, { source, role });
+  if (!optimizable) {
+    pendingBackgroundArtwork.delete(node);
+    backgroundArtworkObserver?.unobserve(node);
+    node.dataset.artworkOptimized = "true";
+    setArtwork(node, source);
     return;
   }
-  pendingBackgroundArtwork.set(node, { source, role });
   observeBackgroundArtwork(node);
+  if (thumbnail === source) {
+    // A detached or hidden card has no measurable size yet. Keep its layer
+    // empty until ResizeObserver can request the final fitted image; briefly
+    // painting the original here makes carousel art look blurry before it
+    // sharpens a moment later.
+    const bounds = node.getBoundingClientRect();
+    if (!node.isConnected || bounds.width <= 0 || bounds.height <= 0) {
+      node.dataset.thumbnailPending = "true";
+      return;
+    }
+    // A visible element with no optimized URL can still use the original.
+    node.dataset.artworkOptimized = "true";
+    setArtwork(node, source);
+    return;
+  }
 
   // CSS backgrounds have no error event. Probe the optimized local file once,
   // then let the browser reuse its HTTP cache for the visible background.
@@ -76,22 +134,60 @@ function setBackgroundArtwork(node, sourceUrl, role) {
   probe.src = thumbnail;
 }
 
+function setBackgroundArtwork(node, sourceUrl, role) {
+  const source = safeArtworkURL(sourceUrl);
+  const hasArtwork = node.style.backgroundImage && node.style.backgroundImage !== "none";
+  if (node.dataset.artworkSource === source && node.dataset.artworkRole === role
+    && (node.dataset.thumbnailPending === "true"
+      || (hasArtwork && node.dataset.artworkOptimized !== "false"))) return;
+  startBackgroundArtwork(node, source, role);
+}
+
+function refreshBackgroundArtwork(target, pending) {
+  if (!target.isConnected || target.dataset.artworkSource !== pending.source || target.dataset.artworkRole !== pending.role) return;
+  const bounds = target.getBoundingClientRect();
+  if (bounds.width <= 0 || bounds.height <= 0) return;
+  const desired = thumbnailURL(pending.source, pending.role, target);
+  if (!desired || desired === target.dataset.artworkURL) return;
+  const currentPixels = backgroundArtworkPixels(target.dataset.artworkURL);
+  const desiredPixels = backgroundArtworkPixels(desired);
+  if (currentPixels && desiredPixels) {
+    const threshold = Math.max(12, Math.round(currentPixels * 0.12));
+    if (Math.abs(desiredPixels - currentPixels) < threshold) return;
+  }
+  startBackgroundArtwork(target, pending.source, pending.role);
+}
+
+function scheduleBackgroundArtworkRefresh(target, pending) {
+  const existing = backgroundArtworkTimers.get(target);
+  if (existing !== undefined) clearTimeout(existing);
+  const refresh = () => {
+    backgroundArtworkTimers.delete(target);
+    refreshBackgroundArtwork(target, pending);
+  };
+  // A selected recent card animates its width. Wait for the transition to
+  // finish so the banner/logo requests the final size, not many intermediate
+  // sizes that make the image flicker or stay small and blurry.
+  const delay = typeof window.requestAnimationFrame === "function" ? 140 : 0;
+  if (!delay) refresh();
+  else backgroundArtworkTimers.set(target, window.setTimeout(refresh, delay));
+}
+
 function observeBackgroundArtwork(node) {
   backgroundArtworkObserver ??= new ResizeObserver((entries) => {
     for (const entry of entries) {
       const target = entry.target;
       const pending = pendingBackgroundArtwork.get(target);
-      if (!pending) continue;
+      if (!pending) {
+        backgroundArtworkObserver?.unobserve(target);
+        continue;
+      }
       if (!target.isConnected) {
         pendingBackgroundArtwork.delete(target);
         backgroundArtworkObserver?.unobserve(target);
         continue;
       }
-      const desired = thumbnailURL(pending.source, pending.role, target);
-      if (desired === target.dataset.artworkURL) continue;
-      target.dataset.artworkOptimized = "false";
-      delete target.dataset.thumbnailPending;
-      setBackgroundArtwork(target, pending.source, pending.role);
+      scheduleBackgroundArtworkRefresh(target, pending);
     }
   });
   backgroundArtworkObserver.observe(node);
@@ -155,9 +251,6 @@ function logoNode(game) {
     image.loading = "eager";
     image.decoding = "async";
     image.fetchPriority = "high";
-    loadImageArtwork(image, game.logo, "logo", () => {
-      if (image.isConnected) image.replaceWith(element("div", "logo-text", displayName(game.name).toUpperCase()));
-    });
     return image;
   }
   return element("div", "logo-text", displayName(game.name).toUpperCase());
@@ -180,7 +273,7 @@ function renderChrome() {
   byId("listBtn").classList.toggle("active", view === "list");
   byId("gridBtn").classList.toggle("active", view === "grid");
   byId("search").value = query;
-  byId("topStatus").textContent = S.gamesCount.replace("{0}", number(state.games.length, 0));
+  byId("topStatus").textContent = S.gamesCount.replace("{0}", number(state.counts.all, 0));
 }
 
 function buildRailGroups(games) {
@@ -288,6 +381,7 @@ function renderRail() {
     const collapsed = !searching && collapsedRailGroups.has(group.key);
     const header = element("button", `rail-group-btn${collapsed ? " is-collapsed" : ""}`);
     header.type = "button";
+    header.dataset.groupKey = group.key;
     header.setAttribute("aria-expanded", String(!collapsed));
     header.append(
       element("span", "rail-group-sign", collapsed ? "+" : "−"),
@@ -323,7 +417,23 @@ function renderRail() {
     button.remove();
     railGameRows.delete(key);
   }
-  railGames.replaceChildren(...nodes);
+  const signature = groups.map((group) => `${group.key}:${!searching && collapsedRailGroups.has(group.key) ? 1 : 0}:${group.games.map((game) => game.id).join(",")}`).join("|");
+  if (signature !== railLayoutSignature || railGames.childElementCount !== nodes.length) {
+    const focusedGameID = railGames.contains(document.activeElement)
+      ? document.activeElement.closest("[data-game-id]")?.dataset.gameId || ""
+      : "";
+    const focusedGroupKey = railGames.contains(document.activeElement)
+      ? document.activeElement.closest("[data-group-key]")?.dataset.groupKey || ""
+      : "";
+    railGames.replaceChildren(...nodes);
+    railLayoutSignature = signature;
+    const focusTarget = focusedGameID
+      ? railGames.querySelector(`[data-game-id="${CSS.escape(focusedGameID)}"]`)
+      : focusedGroupKey
+        ? railGames.querySelector(`[data-group-key="${CSS.escape(focusedGroupKey)}"]`)
+        : null;
+    focusTarget?.focus({ preventScroll: true });
+  }
 }
 
 const DEFAULT_TINT_RGB = "27, 40, 56";
@@ -440,21 +550,37 @@ function updateHeroTint(game, art) {
 
 function renderHero(game) {
   if (view !== "list" || state.surface === "big-picture") {
-    setBackgroundArtwork(hero, "", "banner");
+    setHeroArtwork("");
     byId("heroLogo").replaceChildren();
     updateHeroTint(null, "");
     return;
   }
   if (!game) {
-    hero.style.backgroundImage = "none";
+    setHeroArtwork("");
     updateHeroTint(null, "");
     byId("heroLogo").replaceChildren(element("div", "logo-text", "PLAYNUX"));
     return;
   }
   const art = game.background || game.cover;
-  setBackgroundArtwork(hero, art, "banner");
+  setHeroArtwork(art);
   updateHeroTint(game, art);
-  byId("heroLogo").replaceChildren(logoNode(game));
+  const heroLogo = byId("heroLogo");
+  const logoSource = safeArtworkURL(game.logo);
+  const currentLogo = heroLogo.firstElementChild;
+  if (currentLogo?.dataset.logoSource === logoSource) return;
+  const nextLogo = logoNode(game);
+  nextLogo.dataset.logoSource = logoSource;
+  heroLogo.replaceChildren(nextLogo);
+  if (nextLogo.tagName === "IMG" && game.logo) {
+    // Load after attaching so the hero's CSS height provides the size for a
+    // single optimized request instead of showing the original and swapping.
+    loadImageArtwork(nextLogo, game.logo, "logo", () => {
+      if (!nextLogo.isConnected) return;
+      const fallback = element("div", "logo-text", displayName(game.name).toUpperCase());
+      fallback.dataset.logoSource = logoSource;
+      nextLogo.replaceWith(fallback);
+    });
+  }
 }
 
 function protonTierLabel(tier) {
@@ -731,6 +857,10 @@ function renderLibrarySelectionDetails() {
 }
 
 let gridArtworkObserver = null;
+const gridTiles = new Map();
+const GRID_WINDOW_ROWS = 8;
+let gridTopSpacer = null;
+let gridBottomSpacer = null;
 
 function observeGridArtwork(image, sourceUrl) {
   if (typeof IntersectionObserver !== "function") {
@@ -764,49 +894,160 @@ function observeGridArtwork(image, sourceUrl) {
 }
 
 function renderGrid() {
-  const games = sortedGames(filterGames(filter, query), sort);
+  const games = filterGames(filter, query);
   byId("gridTitle").textContent = S.allGames;
-  byId("gridCount").textContent = `(${games.length}/${state.games.length})`;
-  grid.querySelectorAll(".tile, .grid-empty").forEach((tile) => {
-    const image = tile.querySelector(".poster-image");
-    if (image) {
-      gridArtworkObserver?.unobserve(image);
-      loadImageArtwork(image, "", "cover");
-    }
-    tile.remove();
-  });
+  byId("gridCount").textContent = `(${games.length}/${state.counts.all})`;
+  let empty = grid.querySelector(":scope > .grid-empty");
   if (!games.length) {
-    const empty = element("p", "plugin-note grid-empty", S.emptyFilter);
-    empty.style.gridColumn = "1/-1";
-    grid.append(empty);
+    for (const tile of gridTiles.values()) {
+      const image = tile.querySelector(".poster-image");
+      if (image) gridArtworkObserver?.unobserve(image);
+      tile.remove();
+    }
+    gridTiles.clear();
+    gridTopSpacer?.remove();
+    gridBottomSpacer?.remove();
+    if (!empty) {
+      empty = element("p", "plugin-note grid-empty", S.emptyFilter);
+      empty.style.gridColumn = "1/-1";
+    }
+    const head = grid.querySelector(":scope > .gridhead");
+    grid.replaceChildren(...[head, empty].filter(Boolean));
     return;
   }
-  for (const game of games) {
-    const tile = element("button", `tile${game.id === selectedId ? " selected" : ""}`);
-    tile.type = "button";
-    tile.dataset.gameId = game.id;
-    tile.title = game.name;
-    const poster = element("div", "poster");
-    if (game.cover || game.background) {
-      const image = element("img", "poster-image");
-      image.alt = "";
-      image.loading = "eager";
-      image.decoding = "async";
-      image.draggable = false;
-      poster.append(image);
-      observeGridArtwork(image, game.cover || game.background);
-    } else {
-      poster.classList.add("poster-fallback");
-      poster.textContent = initials(game.name);
+  empty?.remove();
+  const head = grid.querySelector(":scope > .gridhead");
+  const content = document.querySelector(".content");
+  if (!content) return;
+  const templateColumns = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+  const columns = Math.max(1, templateColumns);
+  const sampleTile = grid.querySelector(":scope > .tile");
+  const measuredHeight = sampleTile?.getBoundingClientRect().height || 0;
+  const rowHeight = Math.max(1, measuredHeight + parseFloat(getComputedStyle(grid).rowGap || "0") || 320);
+  const gridTop = grid.getBoundingClientRect().top - content.getBoundingClientRect().top + content.scrollTop;
+  const firstRow = Math.max(0, Math.floor((content.scrollTop - gridTop) / rowHeight) - 2);
+  const start = Math.min(games.length, Math.floor(firstRow / GRID_WINDOW_ROWS) * GRID_WINDOW_ROWS * columns);
+  const end = Math.min(games.length, start + GRID_WINDOW_ROWS * columns * 2);
+  const windowGames = games.slice(start, end);
+  const makeSpacer = (name) => {
+    let spacer = name === "top" ? gridTopSpacer : gridBottomSpacer;
+    if (!spacer) { spacer = element("div", `grid-window-spacer ${name}`); spacer.setAttribute("aria-hidden", "true"); }
+    return spacer;
+  };
+  gridTopSpacer = makeSpacer("top");
+  gridBottomSpacer = makeSpacer("bottom");
+  const topHeight = Math.floor(start / columns) * rowHeight;
+  const bottomHeight = Math.ceil((games.length - end) / columns) * rowHeight;
+  gridTopSpacer.style.height = `${topHeight}px`;
+  gridBottomSpacer.style.height = `${bottomHeight}px`;
+  gridTopSpacer.hidden = topHeight <= 0;
+  gridBottomSpacer.hidden = bottomHeight <= 0;
+  gridTopSpacer.style.gridColumn = "1 / -1";
+  gridBottomSpacer.style.gridColumn = "1 / -1";
+  const nodes = windowGames.map((game) => {
+    let tile = gridTiles.get(game.id);
+    if (!tile) {
+      tile = element("button", "tile");
+      tile.type = "button";
+      tile.dataset.gameId = game.id;
+      const poster = element("div", "poster");
+      const footer = element("div", "tile-footer");
+      footer.append(element("div", "tilemeta"));
+      tile.append(poster, footer);
+      tile.addEventListener("click", () => {
+        selectGame(tile.dataset.gameId);
+        setView("list");
+      });
+      gridTiles.set(game.id, tile);
     }
-    const footer = element("div", "tile-footer");
-    // Delivery correction: the normal Grid footer shows only the playtime.
-    footer.append(element("div", "tilemeta", hours(game.playtime)));
-    tile.append(poster, footer);
-    tile.addEventListener("click", () => {
-      selectGame(game.id);
-      setView("list");
-    });
-    grid.append(tile);
+    tile.classList.toggle("selected", game.id === selectedId);
+    tile.title = game.name;
+    const poster = tile.querySelector(".poster");
+    const art = game.cover || game.background || "";
+    let image = poster.querySelector(".poster-image");
+    if (art) {
+      poster.classList.remove("poster-fallback");
+      if (!image) {
+        image = element("img", "poster-image");
+        image.alt = "";
+        image.loading = "eager";
+        image.decoding = "async";
+        image.draggable = false;
+        poster.replaceChildren(image);
+        observeGridArtwork(image, art);
+      } else if (image.dataset.artworkSource !== art) {
+        gridArtworkObserver?.unobserve(image);
+        loadImageArtwork(image, "", "cover");
+        image.removeAttribute("src");
+        observeGridArtwork(image, art);
+      }
+    } else {
+      if (image) {
+        gridArtworkObserver?.unobserve(image);
+        loadImageArtwork(image, "", "cover");
+      }
+      poster.classList.add("poster-fallback");
+      const fallback = initials(game.name);
+      if (poster.textContent !== fallback) poster.textContent = fallback;
+    }
+    const meta = tile.querySelector(".tilemeta");
+    const time = hours(game.playtime);
+    if (meta.textContent !== time) meta.textContent = time;
+    return tile;
+  });
+  const activeIDs = new Set(windowGames.map((game) => game.id));
+  for (const [id, tile] of gridTiles) {
+    if (activeIDs.has(id)) continue;
+    const image = tile.querySelector(".poster-image");
+    if (image) gridArtworkObserver?.unobserve(image);
+    tile.remove();
+    gridTiles.delete(id);
+  }
+  const desired = [head, ...(topHeight > 0 ? [gridTopSpacer] : []), ...nodes,
+    ...(bottomHeight > 0 ? [gridBottomSpacer] : [])];
+  if (desired.some((node, index) => grid.children[index] !== node) || grid.children.length !== desired.length) {
+    const focusedID = grid.contains(document.activeElement) ? document.activeElement.dataset.gameId : "";
+    grid.replaceChildren(...desired);
+    if (focusedID) grid.querySelector(`[data-game-id="${CSS.escape(focusedID)}"]`)?.focus({ preventScroll: true });
+  }
+}
+
+function patchGridItems(games) {
+  for (const game of games) {
+    const tile = gridTiles.get(game.id);
+    if (!tile) continue;
+    tile.classList.toggle("selected", game.id === selectedId);
+    tile.title = game.name;
+    const poster = tile.querySelector(".poster");
+    const artwork = game.cover || game.background || "";
+    let image = poster.querySelector(".poster-image");
+    if (artwork) {
+      poster.classList.remove("poster-fallback");
+      if (!image) {
+        image = element("img", "poster-image");
+        image.alt = "";
+        image.loading = "eager";
+        image.decoding = "async";
+        image.draggable = false;
+        poster.replaceChildren(image);
+        observeGridArtwork(image, artwork);
+      } else if (image.dataset.artworkSource !== artwork) {
+        gridArtworkObserver?.unobserve(image);
+        loadImageArtwork(image, "", "cover");
+        image.removeAttribute("src");
+        observeGridArtwork(image, artwork);
+      }
+    } else {
+      if (image) {
+        gridArtworkObserver?.unobserve(image);
+        loadImageArtwork(image, "", "cover");
+      }
+      poster.classList.add("poster-fallback");
+      const fallback = initials(game.name);
+      if (poster.textContent !== fallback) poster.textContent = fallback;
+    }
+    const meta = tile.querySelector(".tilemeta");
+    const time = hours(game.playtime);
+    if (meta.textContent !== time) meta.textContent = time;
   }
 }

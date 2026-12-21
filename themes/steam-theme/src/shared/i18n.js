@@ -109,6 +109,10 @@ const strings = {
     emptyLibrary: "The library is empty. Add a game or connect a source in Playnux.",
     emptyFilter: "No game matches this view.",
     gamesCount: "{0} games in the library",
+    downloadActive: "Downloads",
+    downloadComplete: "Downloads complete",
+    downloadFailures: "{0} failed",
+    dismissProgress: "Dismiss download status",
   },
   pt: {
     title: "Steam-like",
@@ -209,6 +213,10 @@ const strings = {
     emptyLibrary: "A biblioteca está vazia. Adicione um jogo ou conecte uma fonte no Playnux.",
     emptyFilter: "Nenhum jogo corresponde a esta visão.",
     gamesCount: "{0} jogos na biblioteca",
+    downloadActive: "Downloads",
+    downloadComplete: "Downloads concluídos",
+    downloadFailures: "{0} falharam",
+    dismissProgress: "Fechar status dos downloads",
   },
 };
 

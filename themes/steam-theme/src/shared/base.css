@@ -1,7 +1,7 @@
 /* Shared base: reset, document chrome, and the few widgets both screens use. */
-html[data-reduced-motion] *,
-html[data-reduced-motion] *::before,
-html[data-reduced-motion] *::after {
+html[data-reduced-effects] *,
+html[data-reduced-effects] *::before,
+html[data-reduced-effects] *::after {
   animation: none !important;
   scroll-behavior: auto !important;
   transition: none !important;
@@ -128,6 +128,51 @@ button svg {
 
 .theme-status.is-visible {
   opacity: 1;
+}
+
+.download-progress {
+  position: fixed;
+  z-index: 1000;
+  top: 1rem;
+  right: 1rem;
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  max-width: min(32rem, calc(100vw - 2rem));
+  padding: .55rem .7rem .55rem .9rem;
+  border: 1px solid var(--steam-color-border-strong);
+  border-radius: var(--steam-radius-md);
+  background: var(--steam-color-surface-raised);
+  color: var(--steam-color-text-strong);
+  font-size: .82rem;
+  box-shadow: 0 .4rem 1.2rem var(--steam-shadow);
+}
+
+.download-progress[hidden] {
+  display: none;
+}
+
+#downloadProgressText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#downloadProgressDismiss {
+  flex: none;
+  padding: 0 .2rem;
+  border: 0;
+  background: transparent;
+  color: var(--steam-color-text-muted);
+  font: inherit;
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#downloadProgressDismiss:hover,
+#downloadProgressDismiss:focus-visible {
+  color: var(--steam-color-text-strong);
 }
 
 * {

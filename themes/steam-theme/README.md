@@ -24,8 +24,8 @@ authors can keep preview images in the same package folder.
 
 ## Status
 
-This theme is experimental and still being refined. Some pages and visual
-details may change between versions.
+This theme is an experimental alpha release and is still being refined. Some
+pages and visual details may change between releases.
 
 For source layout and theme development, see [`DEVELOPMENT.md`](DEVELOPMENT.md)
 and [`src/README.md`](src/README.md).

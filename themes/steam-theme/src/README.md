@@ -20,7 +20,8 @@ src/
 │   ├── ui.js            status notice and top-bar clock
 │   ├── game-filter.js   shared filter and sort rules
 │   ├── primary-action.js launch/install label and state
-│   ├── app-state.js     library snapshot, selection, plugin request
+│   ├── big-picture-pagination.js Big Picture grid paging helpers
+│   ├── app-state.js     library queries/pages, selection, plugin request
 │   ├── localize.js      shared chrome labels
 │   ├── shell-events.js  top bar, navigation, and Big Picture entry
 │   └── bridge.js        inbound messages and page bootstrap
@@ -35,7 +36,7 @@ src/
 
 ## What the runtime already owns
 
-`window.PlaynuxTheme` (served by Playnux at `/theme-runtime/v2/`) owns the parts
+`window.PlaynuxTheme` (served by Playnux at `/theme-runtime/v3/`) owns the parts
 that are not this theme's design:
 
 | Runtime member | Used by |

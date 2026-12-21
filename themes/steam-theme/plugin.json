@@ -1,11 +1,1 @@
-{
-  "apiVersion": 3,
-  "id": "steam-theme",
-  "name": "Steam-like",
-  "version": "0.0.1-alpha",
-  "description": "Experimental and incomplete Steam-style library theme. Not ready for normal use and not included in Playnux plugin releases.",
-  "kind": "theme",
-  "entry": "index.html",
-  "style": "theme.css",
-  "surface": "both"
-}
+{"apiVersion":3,"id":"steam-theme","name":"Steam-like","version":"0.1.0-alpha","description":"Experimental Steam-style library theme. Alpha release; some visual details are still being refined.","kind":"theme","entry":"index.html","style":"theme.css","surface":"both","apiMinorVersion":1}

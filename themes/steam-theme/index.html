@@ -7,8 +7,8 @@
 <title>Steam-like</title>
 <!-- Shared theme runtime: keyboard/gamepad input, navigation, glyphs, drawer,
      on-screen keyboard, and the preferences bridge. -->
-<link rel="stylesheet" href="/theme-runtime/v2/playnux-theme.css">
-<script src="/theme-runtime/v2/playnux-theme.js"></script>
+<link rel="stylesheet" href="/theme-runtime/v3/playnux-theme.css">
+<script src="/theme-runtime/v3/playnux-theme.js"></script>
 <link rel="stylesheet" href="app.css">
 <script type="module" src="app.js">
 </script>
@@ -121,6 +121,8 @@
 </aside>
   <main class="content">
     <section class="hero" id="hero">
+<div class="hero-art-layer" id="heroArtA" aria-hidden="true"></div>
+<div class="hero-art-layer" id="heroArtB" aria-hidden="true"></div>
 <div class="heroInner">
 <div class="logo" id="heroLogo">
 </div>
@@ -341,5 +343,9 @@
 
 <p id="status" class="theme-status" role="status" aria-live="polite">
 </p>
+<div id="downloadProgress" class="download-progress" hidden>
+  <span id="downloadProgressText" role="status" aria-live="polite"></span>
+  <button id="downloadProgressDismiss" type="button" aria-label="Fechar">×</button>
+</div>
 </body>
 </html>

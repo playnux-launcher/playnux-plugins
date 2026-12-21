@@ -1,16 +1,14 @@
 // Library interactions: search, filters, actions, view switch, and sorting.
 byId("search").addEventListener("input", (event) => {
   query = event.target.value;
-  renderRail();
-  renderGrid();
+  scheduleGamesRefresh();
 });
 
 byId("search").addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   query = "";
   byId("search").value = "";
-  renderRail();
-  renderGrid();
+  refreshGames();
   byId("search").blur();
 });
 
@@ -19,31 +17,24 @@ byId("railHomeBtn")?.addEventListener("click", () => {
   readyOnly = false;
   query = "";
   setView("grid");
+  refreshGames();
 });
 
 byId("railGridBtn")?.addEventListener("click", () => setView("grid"));
 
 byId("railFilterSelect")?.addEventListener("change", (event) => {
   filter = event.target.value || "all";
-  const firstMatch = railGamesList()[0];
-  if (firstMatch && !railGamesList().some((game) => game.id === selectedId)) {
-    selectGame(firstMatch.id);
-  }
-  render();
+  refreshGames();
 });
 
 byId("railReadyBtn")?.addEventListener("click", () => {
   readyOnly = !readyOnly;
-  const matches = railGamesList();
-  if (matches.length && !matches.some((game) => game.id === selectedId)) {
-    selectGame(matches[0].id);
-  }
-  render();
+  refreshGames();
 });
 
 byId("railSortBtn")?.addEventListener("click", () => {
   railSort = railSort === "name" ? "last" : "name";
-  renderRail();
+  refreshRailGames();
 });
 
 const playMenuBtn = byId("playMenuBtn");
@@ -95,5 +86,5 @@ byId("favoriteBtn").addEventListener("click", () => {
 
 byId("gridSort").addEventListener("change", (event) => {
   sort = event.target.value;
-  renderGrid();
+  refreshGames();
 });

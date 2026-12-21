@@ -125,6 +125,14 @@
   --pn-surface: var(--steam-color-status);
   --pn-surface-raised: var(--steam-color-surface-raised);
   --pn-surface-hover: var(--steam-color-surface-hover);
+  /* Keep the shared runtime's opaque reduced-effects surfaces on this theme's
+     blue-gray palette instead of falling back to the default neutral grays. */
+  --pn-surface-solid: #0c131a;
+  --pn-surface-raised-solid: var(--steam-color-surface-raised);
+  --pn-surface-hover-solid: var(--steam-color-surface-hover);
+  --pn-overlay-solid: var(--steam-color-big-picture-canvas);
+  --pn-overlay-strong-solid: var(--steam-color-big-picture-canvas);
+  --pn-surface-input-solid: var(--steam-color-card-empty);
   --pn-border: var(--steam-color-border);
   --pn-text: var(--steam-color-text);
   --pn-text-muted: var(--steam-color-text-muted);
@@ -157,4 +165,41 @@
   --pn-pad-back: var(--steam-color-pad-ink);
   --pn-pad-options: var(--steam-color-pad-ink);
   --pn-pad-view: var(--steam-color-pad-ink);
+}
+
+/* Reduced visual effects uses opaque equivalents for surfaces that normally
+   composite over artwork. The shared Theme Runtime disables motion, filters,
+   shadows and backdrop blur; these aliases remove the remaining translucent
+   theme panels without changing the normal Steam-like palette. */
+:root[data-reduced-effects] {
+  --steam-color-surface-selected-end: #3b4f64;
+  --steam-color-status: #0c131a;
+  --steam-color-summary: #141e2a;
+  --steam-color-box: #101822;
+  --steam-color-play-divider: #17202a;
+  --steam-color-square-bg: #293743;
+  --steam-color-square-bg-hover: #3b4b5a;
+  --steam-color-tier-platinum-bg: #293a4b;
+  --steam-color-tier-gold-bg: #443d28;
+  --steam-color-tier-silver-bg: #363f47;
+  --steam-color-tier-bronze-bg: #48321f;
+  --steam-color-tier-borked-bg: #4a2c29;
+  --steam-color-tier-native-bg: #30432a;
+  --steam-color-badge-warning-bg: #463e27;
+  --steam-color-border-soft: #2a333d;
+  --steam-color-border: #35414d;
+  --steam-color-border-strong: #4b5966;
+  --steam-color-divider: #303b46;
+  --steam-color-action-band: #18222e;
+  --steam-color-action-band-bottom: #18222e;
+  --steam-color-subbar: #202b36;
+  --steam-color-action-divider: #34404c;
+  --steam-color-overlay-soft: #344657;
+  --steam-color-scroll-thumb: #596773;
+  --steam-color-scroll-thumb-hover: #72808c;
+  --steam-color-list-hover: #2a3947;
+  --steam-color-selection-mark: #66c0f4;
+  --steam-color-big-picture-scrim: #10171e;
+  --steam-color-big-picture-hint: #10171e;
+  --steam-color-big-picture-grid: #10171e;
 }

@@ -1,15 +1,17 @@
 // Recent shelf, library grid, and selected-game summary for Big Picture.
 const recentCards = new Map();
+const bigPictureGridCards = new Map();
 let bigPictureGridArtworkObserver = null;
 let previousShelfSelectionId = "";
 let shelfScrollFrame = 0;
 let shelfScrollTarget = 0;
 let shelfScrollLastFrame = 0;
+const ARTWORK_REVEAL_TIMEOUT_MS = 4000;
 
 function animateShelfScroll(target) {
   const max = Math.max(0, recentRow.scrollWidth - recentRow.clientWidth);
   const end = Math.max(0, Math.min(max, target));
-  if (document.documentElement.hasAttribute("data-reduced-motion")) {
+  if (document.documentElement.hasAttribute("data-reduced-effects")) {
     cancelAnimationFrame(shelfScrollFrame);
     shelfScrollFrame = 0;
     recentRow.scrollLeft = end;
@@ -21,7 +23,9 @@ function animateShelfScroll(target) {
   const tick = (now) => {
     const elapsed = Math.max(1, now - shelfScrollLastFrame);
     shelfScrollLastFrame = now;
-    const progress = 1 - Math.exp(-elapsed / 60);
+    // Keep the selection in motion for a few frames so the carousel reads as
+    // a continuous slide instead of snapping to its final scroll position.
+    const progress = 1 - Math.exp(-elapsed / 92);
     const remaining = shelfScrollTarget - recentRow.scrollLeft;
     if (Math.abs(remaining) < .7) {
       recentRow.scrollLeft = shelfScrollTarget;
@@ -35,12 +39,31 @@ function animateShelfScroll(target) {
 }
 
 function recentGames() {
-  const played = state.games.filter((game) => Boolean(game.lastActivity) || playCount(game) > 0 || game.playtime > 0);
-  return sortedGames(played, "last").slice(0, 10);
+  return state.recentGames;
 }
 
 function gridFilterGames() {
-  return sortedGames(filterGames(bigPictureFilter, bigPictureQuery), "name");
+  return state.games;
+}
+
+function loadRecentLogo(image, source, name) {
+  loadImageArtwork(image, source, "logo", () => {
+    if (!image.isConnected) return;
+    const fallback = element("div", "recent-logo-text", displayName(name));
+    fallback.dataset.logoSource = source;
+    image.replaceWith(fallback);
+  });
+}
+
+function flushPendingRecentLogos(root) {
+  root.querySelectorAll(".recent-logo[data-logo-pending]").forEach((image) => {
+    if (!image.isConnected) return;
+    const source = image.dataset.logoPending;
+    const name = image.dataset.logoName || "";
+    delete image.dataset.logoPending;
+    delete image.dataset.logoName;
+    loadRecentLogo(image, source, name);
+  });
 }
 
 // Shelf cards are reused across renders so selecting a game animates the width
@@ -51,6 +74,12 @@ function recentCard(game, isSelected) {
     card = element("button", "recent-card");
     card.type = "button";
     card.dataset.gameId = game.id;
+    const artFront = element("span", "recent-art recent-art-front");
+    const artBack = element("span", "recent-art recent-art-back");
+    artFront.setAttribute("aria-hidden", "true");
+    artBack.setAttribute("aria-hidden", "true");
+    card.append(artFront, artBack);
+    card.dataset.artLayer = "front";
     card.addEventListener("click", () => {
       selectGame(game.id);
       openBigPicture("home", true);
@@ -61,10 +90,64 @@ function recentCard(game, isSelected) {
   card.classList.toggle("selected", isSelected);
   card.classList.toggle("has-banner", Boolean(game.background && game.background !== game.cover));
   const art = isSelected ? (game.background || game.cover || "") : (game.cover || game.background || "");
-  if (card.dataset.art !== art) {
+  const role = isSelected ? "banner-hd" : "cover";
+  if (card.dataset.art !== art || card.dataset.artRole !== role) {
+    const front = card.querySelector(".recent-art-front");
+    const back = card.querySelector(".recent-art-back");
+    const current = card.dataset.artLayer === "back" ? back : front;
+    const incoming = card.dataset.artLayer === "back" ? front : back;
+    const safeArt = art ? safeArtworkURL(art) : "";
     card.dataset.art = art;
-    if (art) setBackgroundArtwork(card, art, isSelected ? "banner" : "cover");
-    else card.style.backgroundImage = "none";
+    card.dataset.artRole = role;
+    if (!safeArt) {
+      // Invalidate any pending probe as well as clearing the visible layers.
+      setBackgroundArtwork(current, "", role);
+      setBackgroundArtwork(incoming, "", role);
+      current.classList.remove("is-visible");
+      incoming.classList.remove("is-visible");
+    } else {
+      // The visible layer is the old cover thumbnail. Do not stretch it into
+      // the selected banner while the Core creates/loads the new size from
+      // `safeArt` (the original artwork URL).
+      current.classList.remove("is-visible");
+      const alreadyLoaded = incoming.dataset.artworkSource === safeArt
+        && incoming.dataset.artworkRole === role
+        && incoming.dataset.artworkOptimized === "true"
+        && incoming.style.backgroundImage
+        && incoming.style.backgroundImage !== "none";
+      if (!alreadyLoaded) {
+        incoming.style.backgroundImage = "none";
+        if (incoming.dataset.artworkRole !== role) delete incoming.dataset.artworkSource;
+      }
+      incoming.dataset.artworkRole = role;
+      setBackgroundArtwork(incoming, safeArt, role);
+      const isCurrentArtwork = () => card.isConnected
+        && card.dataset.art === art
+        && card.dataset.artRole === role
+        && incoming.dataset.artworkSource === safeArt
+        && incoming.dataset.artworkRole === role;
+      const reveal = () => {
+        if (!isCurrentArtwork()) return;
+        requestAnimationFrame(() => {
+          if (!isCurrentArtwork()) return;
+          incoming.classList.add("is-visible");
+          current.classList.remove("is-visible");
+          card.dataset.artLayer = card.dataset.artLayer === "back" ? "front" : "back";
+        });
+      };
+      if (alreadyLoaded) reveal();
+      else {
+        const startedAt = performance.now();
+        const poll = (now) => {
+          if (!isCurrentArtwork()) return;
+          if (incoming.dataset.artworkOptimized === "true"
+            && incoming.style.backgroundImage
+            && incoming.style.backgroundImage !== "none") reveal();
+          else if (now - startedAt < ARTWORK_REVEAL_TIMEOUT_MS) requestAnimationFrame(poll);
+        };
+        requestAnimationFrame(poll);
+      }
+    }
   }
   const logo = card.querySelector(".recent-logo");
   const logoText = card.querySelector(".recent-logo-text");
@@ -74,23 +157,24 @@ function recentCard(game, isSelected) {
     if (logo) {
       if (logo.dataset.source !== game.logo) {
         logo.dataset.source = game.logo;
-        loadImageArtwork(logo, game.logo, "logo", () => {
-          if (logo.isConnected) logo.replaceWith(element("div", "recent-logo-text", displayName(game.name)));
-        });
+        loadRecentLogo(logo, game.logo, game.name);
       }
-    } else {
+      logoText?.remove();
+    } else if (logoText?.dataset.logoSource !== game.logo) {
+      logoText?.remove();
       const image = element("img", "recent-logo");
       image.dataset.source = game.logo;
       image.alt = "";
       image.loading = "eager";
       image.decoding = "async";
       image.fetchPriority = "high";
-      loadImageArtwork(image, game.logo, "logo", () => {
-        if (image.isConnected) image.replaceWith(element("div", "recent-logo-text", displayName(game.name)));
-      });
       card.append(image);
+      if (card.isConnected) loadRecentLogo(image, game.logo, game.name);
+      else {
+        image.dataset.logoPending = game.logo;
+        image.dataset.logoName = game.name;
+      }
     }
-    logoText?.remove();
   } else if (isSelected && game.logo === (game.background || game.cover)) {
     logo?.remove();
     logoText?.remove();
@@ -99,7 +183,9 @@ function recentCard(game, isSelected) {
     if (logoText) logoText.textContent = game.name;
     else card.append(element("div", "recent-logo-text", game.name));
   } else {
-    logo?.remove();
+    // Keep each card's logo image node warm while it is not selected. The CSS
+    // hides it; retaining the node avoids re-requesting the same logo on every
+    // selection change in the recent shelf.
     logoText?.remove();
   }
   return card;
@@ -118,6 +204,7 @@ function renderRecentShelf() {
   if (nodes.some((node, index) => recentRow.children[index] !== node)) {
     recentRow.replaceChildren(...nodes);
   }
+  flushPendingRecentLogos(recentRow);
   const previousIndex = games.findIndex((game) => game.id === previousShelfSelectionId);
   const selectedIndex = games.findIndex((game) => game.id === selectedId);
   const previousId = previousShelfSelectionId;
@@ -170,19 +257,17 @@ function keepShelfPeek(direction, previousId, previousIndex, selectedIndex) {
 
 function tabCounts() {
   return {
-    all: state.games.length,
-    installed: state.games.filter((game) => game.installed).length,
-    favorites: state.games.filter((game) => game.favorite).length,
-    other: state.games.filter((game) => matchesFilter(game, "other")).length,
+    all: state.counts.all,
+    installed: state.counts.installed,
+    favorites: state.counts.favorites,
+    other: state.counts.other,
   };
 }
 
 function renderGridCards() {
   const games = gridFilterGames();
-  bigPictureGridArtworkObserver?.disconnect();
-  bigPictureGrid.querySelectorAll(".poster").forEach(poster => setBackgroundArtwork(poster, "", "cover"));
   bigPictureGridArtworkObserver = "IntersectionObserver" in window
-    ? new IntersectionObserver((entries, observer) => {
+    ? bigPictureGridArtworkObserver || new IntersectionObserver((entries, observer) => {
       for (const entry of entries) {
         const poster = entry.target;
         if (!poster.isConnected) { observer.unobserve(poster); continue; }
@@ -190,26 +275,88 @@ function renderGridCards() {
       }
     }, { root: bigPictureGrid.parentElement, rootMargin: "300px 0px", threshold: 0.01 })
     : null;
-  bigPictureGrid.replaceChildren(...games.map((game) => {
-    const card = element("button", `bp-grid-card ${game.installed ? "is-installed" : "is-uninstalled"}${game.id === selectedId ? " selected" : ""}`);
-    card.type = "button";
-    card.dataset.gameId = game.id;
-    card.title = game.name;
-    const poster = element("div", "poster");
-    if (game.cover || game.background) {
-      poster.dataset.artwork = game.cover || game.background;
-      if (bigPictureGridArtworkObserver) bigPictureGridArtworkObserver.observe(poster);
-      else setBackgroundArtwork(poster, poster.dataset.artwork, "cover");
+  const ids = new Set(games.map((game) => game.id));
+  for (const [id, card] of bigPictureGridCards) {
+    if (ids.has(id)) continue;
+    const poster = card.querySelector(".poster");
+    if (poster) bigPictureGridArtworkObserver?.unobserve(poster);
+    card.remove();
+    bigPictureGridCards.delete(id);
+  }
+  const nodes = games.map((game) => {
+    let card = bigPictureGridCards.get(game.id);
+    if (!card) {
+      card = element("button", "bp-grid-card");
+      card.type = "button";
+      card.dataset.gameId = game.id;
+      const poster = element("div", "poster");
+      card.append(poster);
+      card.addEventListener("click", () => selectGame(card.dataset.gameId));
+      bigPictureGridCards.set(game.id, card);
     }
-    else {
+    card.classList.toggle("is-installed", Boolean(game.installed));
+    card.classList.toggle("is-uninstalled", !game.installed);
+    card.classList.toggle("selected", game.id === selectedId);
+    card.title = game.name;
+    const poster = card.querySelector(".poster");
+    const artwork = game.cover || game.background || "";
+    if (poster.dataset.artwork !== artwork) {
+      poster.dataset.artwork = artwork;
+      if (artwork) {
+        poster.classList.remove("poster-fallback");
+        poster.textContent = "";
+        if (bigPictureGridArtworkObserver) bigPictureGridArtworkObserver.observe(poster);
+        else setBackgroundArtwork(poster, artwork, "cover");
+      } else {
+        bigPictureGridArtworkObserver?.unobserve(poster);
+        setBackgroundArtwork(poster, "", "cover");
+        poster.classList.add("poster-fallback");
+        poster.textContent = initials(game.name);
+      }
+    } else if (!artwork && poster.textContent !== initials(game.name)) {
+      poster.textContent = initials(game.name);
+    }
+    return card;
+  });
+  const empty = bigPictureGrid.querySelector(":scope > .plugin-note");
+  if (!games.length) {
+    if (!empty) bigPictureGrid.append(element("p", "plugin-note", S.emptyFilter));
+  } else empty?.remove();
+  if (nodes.some((node, index) => bigPictureGrid.children[index] !== node)) {
+    const focusedID = bigPictureGrid.contains(document.activeElement) ? document.activeElement.dataset.gameId : "";
+    bigPictureGrid.replaceChildren(...nodes);
+    if (focusedID) bigPictureGrid.querySelector(`[data-game-id="${CSS.escape(focusedID)}"]`)?.focus({ preventScroll: true });
+  }
+}
+
+function renderBigPictureItems(changed) {
+  if (!Array.isArray(changed) || !changed.length) return;
+  const updated = new Map(changed.map((game) => [game.id, game]));
+  for (const [id, card] of recentCards) {
+    const game = updated.get(id);
+    if (game) recentCard(game, id === selectedId);
+  }
+  for (const [id, card] of bigPictureGridCards) {
+    const game = updated.get(id);
+    if (!game) continue;
+    card.classList.toggle("is-installed", Boolean(game.installed));
+    card.classList.toggle("is-uninstalled", !game.installed);
+    card.classList.toggle("selected", id === selectedId);
+    card.title = game.name;
+    const poster = card.querySelector(".poster");
+    const artwork = game.cover || game.background || "";
+    if (poster.dataset.artwork !== artwork) {
+      poster.dataset.artwork = artwork;
+      if (artwork && bigPictureGridArtworkObserver) {
+        bigPictureGridArtworkObserver.unobserve(poster);
+        bigPictureGridArtworkObserver.observe(poster);
+      } else setBackgroundArtwork(poster, artwork, "cover");
+    }
+    if (!artwork) {
       poster.classList.add("poster-fallback");
       poster.textContent = initials(game.name);
     }
-    card.append(poster);
-    card.addEventListener("click", () => selectGame(game.id));
-    return card;
-  }));
-  if (!games.length) bigPictureGrid.append(element("p", "plugin-note", S.emptyFilter));
+  }
 }
 
 // Single entry point the app state calls for this screen. The settings drawer
@@ -267,7 +414,7 @@ function renderBigPicture(selectionOnly = false) {
     requestAnimationFrame(() => bigPictureGrid.querySelector(".bp-grid-card.selected")?.scrollIntoView({
       block: "center",
       inline: "nearest",
-      behavior: document.documentElement.hasAttribute("data-reduced-motion") ? "auto" : "smooth",
+      behavior: document.documentElement.hasAttribute("data-reduced-effects") ? "auto" : "smooth",
     }));
   }
 }

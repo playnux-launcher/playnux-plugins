@@ -456,6 +456,16 @@ button.game:disabled {
   transform: scale(1.1);
 }
 
+html[data-reduced-effects] .content {
+  --sheet-color: var(--steam-color-canvas);
+  --sheet-end: var(--steam-color-canvas);
+  background: var(--steam-color-canvas);
+}
+
+html[data-reduced-effects] .content[data-tint="image"]::before {
+  display: none;
+}
+
 .gridmode .content {
   --sheet-end: var(--steam-color-canvas);
   background: var(--steam-color-canvas);
@@ -474,12 +484,25 @@ button.game:disabled {
   display: flex;
   align-items: flex-end;
   background-color: transparent;
-  background-position: center center;
-  background-repeat: no-repeat;
-  background-size: cover;
+  isolation: isolate;
   -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 calc(100% - 5.5rem), rgba(0, 0, 0, .65) calc(100% - 3rem), transparent 100%);
   mask-image: linear-gradient(180deg, #000 0%, #000 calc(100% - 5.5rem), rgba(0, 0, 0, .65) calc(100% - 3rem), transparent 100%);
 }
+
+.hero-art-layer {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background-color: var(--steam-color-card-empty);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  opacity: 0;
+  transition: opacity .3s cubic-bezier(.22, .8, .3, 1);
+  pointer-events: none;
+}
+
+.hero-art-layer.is-visible { opacity: 1; }
 
 .heroInner {
   position: relative;
@@ -528,6 +551,10 @@ button.game:disabled {
   pointer-events: none;
   -webkit-backdrop-filter: blur(2rem);
   backdrop-filter: blur(0.5rem);
+}
+
+html[data-reduced-effects] .hero {
+  background: var(--steam-color-canvas);
 }
 
 .page-sheet > * {
@@ -1195,4 +1222,22 @@ button.game:disabled {
   .view-switch button {
     transition: none;
   }
+}
+
+html[data-reduced-effects] .brand-btn:hover {
+  background: var(--steam-color-rail-control-hover);
+}
+
+html[data-reduced-effects] .search,
+html[data-reduced-effects] .summary,
+html[data-reduced-effects] .box,
+html[data-reduced-effects] .compat-pill {
+  background: var(--steam-color-surface-deep);
+}
+
+html[data-reduced-effects] .hero {
+  background-color: var(--steam-color-canvas);
+  background-image: none;
+  -webkit-mask-image: none;
+  mask-image: none;
 }
