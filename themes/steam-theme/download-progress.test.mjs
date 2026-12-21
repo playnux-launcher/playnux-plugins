@@ -1,11 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 
 const root = new URL('./', import.meta.url);
+async function readSiblingProject(paths) {
+  for (const path of paths) {
+    const url = new URL(path, root);
+    try {
+      await access(url);
+      return readFile(url, 'utf8');
+    } catch {}
+  }
+  throw new Error(`Required project file not found: ${paths.join(', ')}`);
+}
+
 const [bridge, docs, state, markup, styles] = await Promise.all([
-  readFile(new URL('../../../Playnux/ui/frontend/src/theme/runtime/bridge.ts', root), 'utf8'),
-  readFile(new URL('../../../Playnux-SDK/docs/THEMES.md', root), 'utf8'),
+  readSiblingProject([
+    '../../../Playnux/ui/frontend/src/theme/runtime/bridge.ts',
+    '../../Playnux/ui/frontend/src/theme/runtime/bridge.ts',
+  ]),
+  readSiblingProject([
+    '../../../Playnux-SDK/docs/THEMES.md',
+    '../../.playnux-sdk/docs/THEMES.md',
+  ]),
   readFile(new URL('src/shared/app-state.js', root), 'utf8'),
   readFile(new URL('src/markup/shared/footer.html', root), 'utf8'),
   readFile(new URL('src/shared/base.css', root), 'utf8'),
