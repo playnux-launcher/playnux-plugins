@@ -8,15 +8,22 @@ PKG ?=
 PKG_ARG = $(if $(strip $(PKG)),--pkg "$(PKG)",)
 OFFLINE ?=
 
-.PHONY: help check test release catalog sdk-update update rpc-ping
+.PHONY: help check test test-themes build-themes release catalog sdk-update update rpc-ping
 help: ## Show the project commands
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS=":.*## "} {printf "  make %-14s %s\n", $$1, $$2}'
 
 check: ## Validate manifests and compare the Core API with the SDK contract
 	@$(MAKE) -C "$(SDK_DIR)" check PROJECT=.. CORE_DIR="$(abspath $(CORE_DIR))"
 
-test: ## Sync SDK/Core refs, then run project and SDK contract tests
+test: ## Run theme checks, then project and SDK contract tests
+	@$(MAKE) test-themes
 	@$(MAKE) -C "$(SDK_DIR)" test PROJECT=.. CORE_DIR="$(abspath $(CORE_DIR))" OFFLINE="$(OFFLINE)"
+
+test-themes: ## Test theme helpers and reduced-effects styling contracts
+	@node --test themes/steam-theme/*.test.mjs
+
+build-themes: ## Build bundled theme HTML, CSS, and JavaScript
+	@node themes/steam-theme/build-theme.mjs
 
 release: ## Build and package only packages with a new version (writes dist/)
 	@go -C "$(SDK_DIR)" run ./cmd/playnux-sdk release --project .. --core "$(abspath $(CORE_DIR))" --key-id "$(RELEASE_KEY_ID)"
