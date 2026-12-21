@@ -39,7 +39,25 @@ function stepGrid(direction) {
   const list = gridFilterGames();
   const index = list.findIndex((game) => game.id === selectedId);
   if (index < 0) return;
-  const next = bigPictureNav.stepGrid(index, list.length, bigPictureNav.gridColumns(bigPictureGrid), direction);
+  const columns = bigPictureNav.gridColumns(bigPictureGrid);
+  let next = bigPictureNextIndex(index, list.length, columns, direction);
+  // If the selected card is on the last loaded row, fetch the next page before
+  // moving down so controller navigation never stops at the page boundary.
+  if (next < 0 && direction === "down" && index + columns >= list.length && list.length < state.total) {
+    void loadNextGridPage().then((loaded) => {
+      if (!loaded) return;
+      const expanded = gridFilterGames();
+      const target = Math.min(index + columns, expanded.length - 1);
+      if (target <= index) return;
+      selectGame(expanded[target].id);
+      requestAnimationFrame(() => {
+        const card = bigPictureGrid.querySelector(".bp-grid-card.selected");
+        card?.focus({ preventScroll: true });
+        bigPictureNav.reveal(card, "center");
+      });
+    });
+    return;
+  }
   if (next < 0 || next === index) return;
   selectGame(list[next].id);
   requestAnimationFrame(() => {
@@ -186,7 +204,7 @@ function handleLibraryAction(action) {
 
 // The library keeps its simple list walk; Big Picture has its own layout.
 function stepLibrary(delta) {
-  const list = filterGames(filter, query);
+  const list = gridFilterGames();
   if (!list.length) return;
   const current = Math.max(0, list.findIndex((game) => game.id === selectedId));
   selectGame(list[(current + delta + list.length) % list.length].id);

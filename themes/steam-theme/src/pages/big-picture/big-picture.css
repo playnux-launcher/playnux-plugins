@@ -24,8 +24,8 @@
   background-size: cover;
   opacity: .68;
   transform: scale(1.02);
-  transition: opacity .22s ease;
-  will-change: opacity;
+  transition: opacity .12s ease;
+  will-change: auto;
 }
 
 .bpbg-next {
@@ -292,6 +292,7 @@
 .recent-card {
   position: relative;
   display: block;
+  contain: layout paint;
   flex: 0 0 clamp(6.8rem, 9.35vw, 10.2rem);
   width: clamp(6.8rem, 9.35vw, 10.2rem);
   height: 85%;
@@ -308,9 +309,9 @@
   overflow: hidden;
   opacity: .82;
   transition:
-    flex-basis 120ms cubic-bezier(.2,.75,.25,1),
-    width 120ms cubic-bezier(.2,.75,.25,1),
-    height 120ms cubic-bezier(.2,.75,.25,1),
+    flex-basis 300ms cubic-bezier(.2,.75,.25,1),
+    width 300ms cubic-bezier(.2,.75,.25,1),
+    height 300ms cubic-bezier(.2,.75,.25,1),
     transform var(--steam-motion-normal) var(--steam-motion-ease),
     opacity var(--steam-motion-fast) ease;
 }
@@ -319,9 +320,27 @@
   opacity: 1;
 }
 
+.recent-art {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background-color: var(--steam-color-card-empty);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .36s var(--steam-motion-ease);
+}
+
+.recent-art.is-visible {
+  opacity: 1;
+}
+
 .recent-card::after {
   content: '';
   position: absolute;
+  z-index: 1;
   inset: 45% 0 0;
   pointer-events: none;
   background: linear-gradient(transparent, rgba(5, 12, 18, .75));
@@ -488,6 +507,33 @@
   background: rgba(16, 23, 30, .8);
   -webkit-backdrop-filter: blur(.5rem);
   backdrop-filter: blur(.5rem);
+}
+
+html[data-reduced-effects] .bpbg,
+html[data-reduced-effects] .bpbg-next {
+  display: none;
+  will-change: auto;
+  transform: none;
+}
+
+html[data-reduced-effects] .bp::after {
+  background: var(--steam-color-big-picture-canvas);
+}
+
+html[data-reduced-effects] .bp.is-grid .bp-top,
+html[data-reduced-effects] .bp.is-grid .bp-grid,
+html[data-reduced-effects] .bp-settings,
+html[data-reduced-effects] .bp .bp-search-overlay,
+html[data-reduced-effects] .bp .bp-search-panel,
+html[data-reduced-effects] .bp .bp-hint,
+html[data-reduced-effects] .bp .bp-grid-top {
+  background: var(--steam-color-big-picture-panel);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-reduced-effects] .bp-grid {
+  scroll-behavior: auto;
 }
 
 .bp-grid-top {
@@ -1264,4 +1310,12 @@
   .bp-settings.open .settings-panel {
     animation: none;
   }
+}
+
+html[data-reduced-effects] .recent-card::after {
+  background: var(--steam-color-big-picture-panel);
+}
+
+html[data-reduced-effects] .bp-search {
+  background: var(--steam-color-big-picture-panel);
 }

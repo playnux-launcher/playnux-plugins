@@ -21,6 +21,7 @@ const scripts = [
   'shared/ui.js',
   'shared/game-filter.js',
   'shared/primary-action.js',
+  'shared/big-picture-pagination.js',
   'shared/app-state.js',
   'shared/localize.js',
   'pages/library/render.js',

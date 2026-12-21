@@ -42,7 +42,7 @@
     document.getElementById("igdb-form").addEventListener("submit", async (event) => {
       event.preventDefault();
       try {
-        await app.savePluginSettings({ client_id: clientID.value.trim(), client_secret: clientSecret.value.trim() });
+        await app.addPluginSettings({ values: { client_id: clientID.value.trim(), client_secret: clientSecret.value.trim() } });
         clientSecret.value = "";
         show(tr("Credentials saved."), "ok");
         await load();

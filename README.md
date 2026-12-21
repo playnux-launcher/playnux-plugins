@@ -9,15 +9,18 @@ copies under `.playnux-sdk/` and `Playnux/`, and the Makefile mirrors
 
 ## What stays built into Playnux
 
-- Local Linux games (`linux`): `.desktop` shortcuts, and Flatpak shortcuts.
+- Local Linux games (`linux`): a built-in plugin for `.desktop` and Flatpak shortcuts.
+- Emulation (`emulation`): a built-in plugin compiled with the Core, with its own manifest, actions, and page for ROM folders and emulator profiles.
 - Manual games (`manual`): a Core domain, with no plugin.
 
 Everything else lives in this repository:
 
-- Store plugins: `steam`, `epic`, `gog`, `xbox`, `emulation`;
+- Store plugins: `steam`, `epic`, `gog`, `xbox`;
 - Metadata plugins: `igdb`, `steamgriddb`;
 - Compatibility plugins: `protondb`, `anticheat`, `compatibility`;
 - themes: `steam-theme`. See [`themes/README.md`](themes/README.md).
+
+The built-in Playnux Dark theme (`theme-playnite-dark`) ships inside the app.
 
 ## Folders
 
@@ -33,15 +36,18 @@ Copy an SDK template into `plugins/<id>/`, rename its manifest ID and implement 
 ```bash
 make help          # show commands
 make check         # validate manifests and compare Core API with the SDK contract
-make test          # sync SDK/Core refs, then Go tests/vet plus SDK contracts
+make test          # theme checks, then Go tests/vet plus SDK contracts
+make test-themes   # run theme helper and reduced-effects contract tests
+make build-themes  # regenerate theme HTML/CSS/JavaScript bundles
 make release       # build and package only packages with a new version (writes dist/)
 make sdk-update    # update the ignored .playnux-sdk/ and Playnux/ copies
 make catalog       # print catalog registry entries from published GitHub Releases
 make rpc-ping      # build the experimental out-of-process sample
 ```
 
-`make test` checks the remote refs in `playnux-sdk.json` (`sdkRef`/`coreRef`)
-before testing. Use `OFFLINE=1 make test` to skip the network check.
+`make test` first runs the Steam-like theme's Node checks, then checks the
+remote refs in `playnux-sdk.json` (`sdkRef`/`coreRef`) before the Go and SDK
+tests. Use `OFFLINE=1 make test` to skip the network check.
 
 Each plugin is a `main` package in `plugins/<id>` that exports `NewPlugin`. The `.so`
 is opened by Playnux with `plugin.Open`; therefore it must be compiled with the
@@ -59,7 +65,7 @@ validates the manifests against the Core API.
 ## Release and publication
 
 Versions are declared in each `plugin.json`. Publication uses Git tags of the
-form `<id>-v<version>` (for example `steam-v0.2.0`) as the record of what was
+form `<id>-v<version>` (for example `steam-v0.2.1`) as the record of what was
 already published:
 
 - `make release` builds packages with a new version, writes

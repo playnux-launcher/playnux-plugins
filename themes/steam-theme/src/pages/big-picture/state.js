@@ -241,13 +241,13 @@ function setBigPictureArt(source) {
   const base = byId("bpbg");
   const layer = byId("bpbgNext");
   if (!next) {
-    setBackgroundArtwork(base, "", "banner");
+    setBackgroundArtwork(base, "", "big-banner");
     layer.style.backgroundImage = "none";
     layer.dataset.artworkSource = "";
     return;
   }
   if (!bigPictureRoot.classList.contains("open")) {
-    setBackgroundArtwork(base, next, "banner");
+    setBackgroundArtwork(base, next, "big-banner");
     return;
   }
   // Selection rendering is already coalesced after 50ms of idle input. Decode
@@ -262,6 +262,7 @@ function settleBigPictureBackdrop() {
     base.style.transition = "none";
     base.style.backgroundImage = layer.style.backgroundImage;
     base.dataset.artworkSource = layer.dataset.artworkSource || "";
+    if (layer.dataset.artworkURL) base.dataset.artworkURL = layer.dataset.artworkURL;
     base.style.opacity = "";
     void base.offsetWidth;
     base.style.transition = "";
@@ -269,14 +270,16 @@ function settleBigPictureBackdrop() {
   base.style.opacity = "";
   layer.style.transition = "none";
   layer.classList.remove("show");
-  setBackgroundArtwork(layer, "", "banner");
+  setBackgroundArtwork(layer, "", "big-banner");
   void layer.offsetWidth;
   layer.style.transition = "";
 }
 
-async function decodedBackdropURL(source) {
+async function decodedBackdropURL(source, element) {
   const safe = safeArtworkURL(source);
-  const candidates = [...new Set([thumbnailURL(safe, "banner"), safe].filter(Boolean))];
+  // Measure the visible backdrop so the Core cache provides a banner for the
+  // current viewport/DPR instead of reusing a cover-sized or original image.
+  const candidates = [...new Set([thumbnailURL(safe, "big-banner", element), safe].filter(Boolean))];
   for (const url of candidates) {
     try {
       const image = new Image();
@@ -301,19 +304,23 @@ async function decodedBackdropURL(source) {
 async function renderBigPictureBackdrop(next, sequence) {
   const base = byId("bpbg");
   const layer = byId("bpbgNext");
-  const url = await decodedBackdropURL(next);
+  const url = await decodedBackdropURL(next, base);
   if (sequence !== backdropSequence || next !== backdropSource) return;
   if (!url || !bigPictureRoot.classList.contains("open")) {
-    setBackgroundArtwork(base, next, "banner");
+    setBackgroundArtwork(base, next, "big-banner");
     return;
   }
-  if (document.documentElement.hasAttribute("data-reduced-motion")) {
+  if (document.documentElement.hasAttribute("data-reduced-effects")) {
     setArtwork(base, url);
     base.dataset.artworkSource = next;
+    base.dataset.artworkRole = "big-banner";
+    base.dataset.artworkURL = url;
     return;
   }
   setArtwork(layer, url);
   layer.dataset.artworkSource = next;
+  layer.dataset.artworkRole = "big-banner";
+  layer.dataset.artworkURL = url;
   requestAnimationFrame(() => {
     if (sequence !== backdropSequence || next !== backdropSource) return;
     base.style.opacity = "0";
@@ -323,6 +330,8 @@ async function renderBigPictureBackdrop(next, sequence) {
       base.style.transition = "none";
       base.style.backgroundImage = layer.style.backgroundImage;
       base.dataset.artworkSource = next;
+      base.dataset.artworkRole = "big-banner";
+      base.dataset.artworkURL = layer.dataset.artworkURL || "";
       base.style.opacity = "";
       void base.offsetWidth;
       base.style.transition = "";
@@ -332,7 +341,7 @@ async function renderBigPictureBackdrop(next, sequence) {
       layer.style.transition = "";
       layer.style.backgroundImage = "none";
       layer.dataset.artworkSource = "";
-    }, 220);
+    }, 120);
   });
 }
 
@@ -353,6 +362,7 @@ function openBigPicture(mode, reset) {
   applyTrailerSetting();
   updateHint();
   renderBigPicture();
+  if (state.surface === "big-picture") refreshGames();
 }
 
 function closeBigPicture() {
@@ -363,8 +373,8 @@ function closeBigPicture() {
   backdropSource = "";
   settleBigPictureBackdrop();
   bigPictureRoot.classList.remove("open");
-  setBackgroundArtwork(byId("bpbg"), "", "banner");
-  setBackgroundArtwork(byId("bpbgNext"), "", "banner");
+  setBackgroundArtwork(byId("bpbg"), "", "big-banner");
+  setBackgroundArtwork(byId("bpbgNext"), "", "big-banner");
   bigPictureGridArtworkObserver?.disconnect();
   bigPictureGrid.querySelectorAll(".poster").forEach(poster => setBackgroundArtwork(poster, "", "cover"));
   recentRow.querySelectorAll(".recent-card").forEach(card => setBackgroundArtwork(card, "", "cover"));
@@ -421,25 +431,9 @@ function changeBigPictureFilter(nextFilter) {
   if (!Object.hasOwn(bigPictureSelectionByFilter, nextFilter)) return;
   rememberBigPictureSelection();
   bigPictureFilter = nextFilter;
-  const games = gridFilterGames();
-  const current = games.find((game) => game.id === selectedId);
-  const remembered = games.find((game) => game.id === bigPictureSelectionByFilter[nextFilter]);
-  let target = current || remembered;
-  if (!target && games.length) {
-    const all = sortedGames(state.games, "name");
-    const positions = new Map(all.map((game, index) => [game.id, index]));
-    const currentIndex = all.findIndex((game) => game.id === selectedId);
-    target = games.reduce((closest, game) => {
-      if (!closest) return game;
-      const gameIndex = positions.get(game.id) ?? 0;
-      const closestIndex = positions.get(closest.id) ?? 0;
-      return Math.abs(gameIndex - currentIndex) < Math.abs(closestIndex - currentIndex) ? game : closest;
-    }, null);
-  }
-  if (target) {
-    bigPictureSelectionByFilter[nextFilter] = target.id;
-    if (target.id !== selectedId) selectGame(target.id);
-  }
+  bigPictureMode = "grid";
+  const remembered = bigPictureSelectionByFilter[nextFilter];
+  if (remembered) selectedId = remembered;
   openBigPicture("grid", true);
 }
 

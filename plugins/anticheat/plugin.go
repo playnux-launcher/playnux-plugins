@@ -37,12 +37,13 @@ func newPlugin() *Plugin {
 
 func (p *Plugin) Manifest() pluginapi.Manifest {
 	return pluginapi.Manifest{
-		APIVersion:  pluginapi.SupportedAPIVersion,
-		ID:          pluginID,
-		Name:        "Anti-Cheat",
-		Version:     plugins.Version("anticheat"),
-		Description: "Anti-cheat status on Linux for PC games.",
-		Kind:        pluginapi.KindCompatibility,
+		APIVersion:      pluginapi.SupportedAPIVersion,
+		APIMinorVersion: pluginapi.SupportedAPIMinorVersion,
+		ID:              pluginID,
+		Name:            "Anti-Cheat",
+		Version:         plugins.Version("anticheat"),
+		Description:     "Anti-cheat status on Linux for PC games.",
+		Kind:            pluginapi.KindCompatibility,
 		Capabilities: []pluginapi.Capability{
 			pluginapi.CapabilityAntiCheat,
 		},

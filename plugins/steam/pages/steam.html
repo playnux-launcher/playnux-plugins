@@ -70,7 +70,7 @@
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       try {
-        await app.savePluginSettings({ account_id: account.value.trim(), api_key: apiKey.value.trim() });
+        await app.addPluginSettings({ values: { account_id: account.value.trim(), api_key: apiKey.value.trim() } });
         apiKey.value = "";
         show(tr("Account saved. The library will sync now."), "ok");
         await load();

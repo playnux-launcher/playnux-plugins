@@ -7,12 +7,13 @@ import (
 
 func (p *Provider) Manifest() pluginapi.Manifest {
 	return pluginapi.Manifest{
-		APIVersion:  pluginapi.SupportedAPIVersion,
-		ID:          "xbox",
-		Name:        "Xbox",
-		Version:     plugins.Version("xbox"),
-		Description: "Xbox library through Microsoft Store.",
-		Kind:        pluginapi.KindStore,
+		APIVersion:      pluginapi.SupportedAPIVersion,
+		APIMinorVersion: pluginapi.SupportedAPIMinorVersion,
+		ID:              "xbox",
+		Name:            "Xbox",
+		Version:         plugins.Version("xbox"),
+		Description:     "Xbox library through Microsoft Store.",
+		Kind:            pluginapi.KindStore,
 		Capabilities: []pluginapi.Capability{
 			pluginapi.CapabilityLibrary,
 			pluginapi.CapabilityLaunch,

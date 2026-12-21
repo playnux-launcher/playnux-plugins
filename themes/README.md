@@ -2,12 +2,13 @@
 
 Every folder here is one installable theme. A theme is a frontend package, not
 a plugin: it has no Go code, declares no capabilities, and never touches the
-Core, the database, or the filesystem. It receives the public library snapshot
-from the host and draws the library and, optionally, Big Picture.
+Core, the database, or the filesystem. It queries the library from the Core
+through the version 3 theme API and draws the library and, optionally, Big
+Picture.
 
 | Folder | Surface | What it is |
 | --- | --- | --- |
-| [`steam-theme/`](steam-theme/) | both | Experimental alpha. Incomplete; build locally with `node build-theme.mjs` inside the theme folder to regenerate its entry files. |
+| [`steam-theme/`](steam-theme/) | both | Experimental alpha release (`0.1.0-alpha`). Some visual details are still being refined. |
 
 The contracts and the runnable examples live in the SDK:
 [`docs/THEMES.md`](https://github.com/playnux-launcher/playnux-SDK/blob/main/docs/THEMES.md) is normative, and
@@ -41,8 +42,9 @@ A theme cannot declare capabilities, settings, slots, or data fields.
 
 ## The two shapes
 
-1. **CSS-only.** No `entry`; the theme styles the built-in Playnux interface and
-   the fixed dialogs through the token list in `docs/THEMES.md`.
+1. **CSS-only.** No `entry`; the theme supplies the allowed palette tokens for
+   the fixed Playnux screens (System dialogs, Settings, Properties) from
+   `docs/THEMES.md`. It does not draw the library.
 2. **HTML frontend.** `entry` points to a page the host opens in an isolated
    frame with `sandbox="allow-scripts"`. The theme owns its markup, CSS,
    animation, keyboard handling, and local state for the surfaces it declares.
@@ -62,23 +64,26 @@ contact other hosts.
 ## How a theme runs
 
 ```text
-Playnux Core ── state/gameDataResult/trailerSources/runResult/actionResult ──▶ theme frame
+Playnux Core ── state/gamesResult/gameDataResult/trailerSources/runResult/actionResult ──▶ theme frame
              ◀── ready/request/preferences/action/run ──
 ```
 
 - The frame attaches its listener, then sends a single `ready` message with
-  `channel: "playnux:theme"` and `version: 2`. The host only reveals the frame
+  `channel: "playnux:theme"` and `version: 3`. The host only reveals the frame
   after it.
-- The host sends `state` on readiness, on every library change, and at the start
+- The host sends `state` on readiness, on a surface change, and at the start
   and end of an operation. It carries `surface`, `textScale`, `busy`,
-  `language`, `reducedMotion`, `themeId`, `preferences`, and the public `games`
-  array.
-- The theme sends `request` messages for one game: `gameData`, `addGameData`,
-  `getGameLaunch`, `addGameLaunch`, and `trailerSources`. It sends `run` with a
-  namespaced plugin action ID (`plugin.action`, with JSON arguments) and gets a
-  JSON result, and `action` messages for launch, install, uninstall, favorite,
-  properties, and the native screens. The host validates every action and keeps
-  confirmation, progress, and errors.
+  `language`, `reducedEffects`, `notificationCount`, optional
+  `downloadProgress`, `themeId`, and `preferences`. It does not carry a library
+  list.
+- The theme sends `request` messages: `games` (search, filters, sorting, fields,
+  and pagination run by the Core), `gameData`, `addGameData`, `gameLaunch`,
+  `addGameLaunch`, `trailerSources`, and `optimizedArtwork`; it refreshes on
+  `libraryChanged` and `gamesUpdated`. It sends `run` with a namespaced plugin
+  action ID (`plugin.action`, with JSON arguments) and gets a JSON result, and
+  `action` messages for launch, install, uninstall, favorite, properties, and
+  the native screens. The host validates every action and keeps confirmation,
+  progress, and errors.
 - Big Picture is entered and left through `action` messages. The host owns the
   window, full screen, and the fade.
 
@@ -87,15 +92,15 @@ with `innerHTML`.
 
 ## The shared runtime
 
-Playnux serves `/theme-runtime/v2/playnux-theme.js` and `.css` to every frame.
+Playnux serves `/theme-runtime/v3/playnux-theme.js` and `.css` to every frame.
 The runtime is optional but highly recommended: it already implements the bridge
 envelope, controller and keyboard input, focus walkers, controller glyphs, the
 settings drawer, the on-screen keyboard, the Big Picture search overlay, locale
 formatting, filtering and sorting, and preference persistence.
 
 ```html
-<link rel="stylesheet" href="/theme-runtime/v2/playnux-theme.css">
-<script src="/theme-runtime/v2/playnux-theme.js"></script>
+<link rel="stylesheet" href="/theme-runtime/v3/playnux-theme.css">
+<script src="/theme-runtime/v3/playnux-theme.js"></script>
 ```
 
 ```js

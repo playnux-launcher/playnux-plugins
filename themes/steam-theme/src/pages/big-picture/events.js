@@ -78,7 +78,7 @@ function closeBigPictureSearch(returnFocus = true) {
     bigPictureQuery = "";
     byId("bpSearch").value = "";
     updateSearchCaret();
-    renderBigPicture();
+    refreshGames();
   }
   syncBigPictureTrailer(selected());
   if (returnFocus) byId("bpSearchBtn").focus({ preventScroll: true });
@@ -101,13 +101,17 @@ function submitBigPictureSearch() {
 function refreshBigPictureSearchResults(value) {
   bigPictureQuery = value;
   bpSearchPicking = false;
-  if (bigPictureMode !== "grid") changeBigPictureFilter("all");
-  const results = gridFilterGames();
-  if (results.length && !results.some((game) => game.id === selectedId)) selectGame(results[0].id);
-  // The cards are rebuilt on every keystroke: selecting a result only redraws
-  // the selection, which left the previous list on screen.
-  renderGridCards();
+  if (bigPictureMode !== "grid") {
+    bigPictureMode = "grid";
+    bigPictureFilter = "all";
+    openBigPicture("grid", true);
+  }
   updateSearchCaret();
+  scheduleGamesRefresh();
+  window.setTimeout(() => {
+    bpSearchPicking = gridFilterGames().length > 0;
+    updateSearchCaret();
+  }, 180);
 }
 
 // The runtime fills the key rows and keeps shift/caps, the caret keys, and the

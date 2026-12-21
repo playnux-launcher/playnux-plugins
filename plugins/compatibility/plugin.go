@@ -30,12 +30,13 @@ func (p *Plugin) SetGameDataAPI(api pluginapi.GameDataAPI) { p.gameData = api }
 
 func (*Plugin) Manifest() pluginapi.Manifest {
 	return pluginapi.Manifest{
-		APIVersion:  pluginapi.SupportedAPIVersion,
-		ID:          pluginID,
-		Name:        "Compatibility",
-		Version:     plugins.Version(pluginID),
-		Description: "Choose the store's normal launch command or save a direct Proton/Wine command.",
-		Kind:        pluginapi.KindCompatibility,
+		APIVersion:      pluginapi.SupportedAPIVersion,
+		APIMinorVersion: pluginapi.SupportedAPIMinorVersion,
+		ID:              pluginID,
+		Name:            "Compatibility",
+		Version:         plugins.Version(pluginID),
+		Description:     "Choose the store's normal launch command or save a direct Proton/Wine command.",
+		Kind:            pluginapi.KindCompatibility,
 		Actions: []pluginapi.UIAction{
 			{ID: "compatibility.apply", Type: "plugin"},
 			{ID: "compatibility.detect-executable", Type: "plugin"},

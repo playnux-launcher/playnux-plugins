@@ -109,6 +109,10 @@ const strings = {
     emptyLibrary: "The library is empty. Add a game or connect a source in Playnux.",
     emptyFilter: "No game matches this view.",
     gamesCount: "{0} games in the library",
+    downloadActive: "Downloads",
+    downloadComplete: "Downloads complete",
+    downloadFailures: "{0} failed",
+    dismissProgress: "Dismiss download status",
   },
   pt: {
     title: "Steam-like",
@@ -209,6 +213,10 @@ const strings = {
     emptyLibrary: "A biblioteca está vazia. Adicione um jogo ou conecte uma fonte no Playnux.",
     emptyFilter: "Nenhum jogo corresponde a esta visão.",
     gamesCount: "{0} jogos na biblioteca",
+    downloadActive: "Downloads",
+    downloadComplete: "Downloads concluídos",
+    downloadFailures: "{0} falharam",
+    dismissProgress: "Fechar status dos downloads",
   },
 };
 
@@ -355,11 +363,11 @@ function startClock() {
   window.PlaynuxTheme.ui.startClock(byId("clock"));
 }
 
-// Library filtering and sorting shared by List, Grid, and Big Picture.
+// Sorting helpers shared by List, Grid, and Big Picture.
 //
-// The rules (favorites, recent, installed, non-Steam) live in the shared
-// runtime; this file only binds them to the current library snapshot.
-const { matchesFilter: filterMatches, sortGames, filterGames: filterSnapshot } = window.PlaynuxTheme.data;
+// Filtering and searching are done by Core through theme.getGames(); the
+// screen keeps only the current result page and sorts it for presentation.
+const { matchesFilter: filterMatches, sortGames } = window.PlaynuxTheme.data;
 
 const matchesFilter = (game, filterName) => filterName === "other"
   ? !/steam/i.test(game.source || "")
@@ -369,8 +377,8 @@ function sortedGames(games, sortMode) {
   return sortGames(games, sortMode, locale);
 }
 
-function filterGames(filterName, searchTerm) {
-  return filterSnapshot(state.games, { filter: filterName, query: searchTerm, locale });
+function filterGames() {
+  return state.games;
 }
 
 // The primary game action shared by List and Big Picture.
@@ -412,6 +420,55 @@ function primaryDisabled(game) {
   return runtimePrimaryDisabled(game, state.busy);
 }
 
+// Pure helpers for paging a row-major Big Picture grid.
+function bigPictureNextIndex(index, total, columns, direction) {
+  if (![index, total, columns].every(Number.isInteger) || total <= 0 || columns <= 0 || index < 0 || index >= total) return -1;
+  const row = Math.floor(index / columns);
+  const col = index % columns;
+  let next;
+  switch (direction) {
+    case 'left': next = col > 0 ? index - 1 : -1; break;
+    case 'right': next = col < columns - 1 && index + 1 < total ? index + 1 : -1; break;
+    case 'up': next = row > 0 ? Math.min((row - 1) * columns + col, row * columns - 1) : -1; break;
+    case 'down': {
+      const nextRowStart = (row + 1) * columns;
+      next = nextRowStart < total ? Math.min(nextRowStart + col, total - 1) : -1;
+      break;
+    }
+    default: return -1;
+  }
+  return next;
+}
+
+function bigPicturePageOffset(index, pageSize = 60) {
+  if (!Number.isInteger(index) || index < 0 || !Number.isInteger(pageSize) || pageSize <= 0) return -1;
+  return Math.floor(index / pageSize) * pageSize;
+}
+
+// Map keyed by page offset; access refreshes recency. Keep the page containing
+// the active index and its immediate neighbours, then trim least-recent pages.
+function createBigPicturePageCache(maxPages = 3) {
+  const pages = new Map();
+  return {
+    get(offset) {
+      if (!pages.has(offset)) return undefined;
+      const page = pages.get(offset);
+      pages.delete(offset);
+      pages.set(offset, page);
+      return page;
+    },
+    set(offset, page, activeOffset = offset, pageSize = 60) {
+      pages.delete(offset);
+      pages.set(offset, page);
+      const keep = new Set([activeOffset - pageSize, activeOffset, activeOffset + pageSize]);
+      for (const key of [...pages.keys()]) if (!keep.has(key)) pages.delete(key);
+      while (pages.size > maxPages) pages.delete(pages.keys().next().value);
+      return pages;
+    },
+    size() { return pages.size; },
+  };
+}
+
 // Application state and the reducer for host `state` messages.
 //
 // This file owns the library snapshot, the selected game, List/Grid view
@@ -419,8 +476,95 @@ function primaryDisabled(game) {
 // in pages/big-picture/state.js.
 const VIEW_PREFERENCE_KEY = "playnux:steam-theme-view";
 
-const state = { surface: "library", textScale: 1, busy: false, games: [] };
+// The Core query already supports field projection. Keep the payload to what
+// the library surfaces render; game properties and plugin data are fetched
+// separately for the selected game.
+const LIBRARY_GAME_FIELDS = [
+  "id", "name", "source", "installed", "favorite", "hidden", "icon",
+  "cover", "background", "logo", "description", "genres", "developers",
+  "publishers", "tags", "categories", "platforms", "playtime", "play_count",
+  "last_activity", "release_date", "release_year", "user_score", "critic_score",
+  "community_score", "install_size",
+];
+
+// The rail only renders compact rows and grouping labels. Keep its independent
+// Core ordering, but avoid sending artwork and long descriptions for each row.
+const RAIL_GAME_FIELDS = [
+  "id", "name", "source", "installed", "favorite", "icon", "categories",
+  "playtime", "last_activity",
+];
+const BIG_PICTURE_GAME_FIELDS = [
+  "id", "name", "installed", "favorite", "cover", "background", "logo",
+  "playtime", "last_activity",
+];
+const GRID_PAGE_SIZE = 60;
+
+const state = {
+  surface: "library",
+  textScale: 1,
+  busy: false,
+  downloadProgress: null,
+  games: [],
+  // Big Picture Home keeps its own bounded shelf; grid queries must never
+  // replace the ten recently played games.
+  recentGames: [],
+  total: 0,
+  counts: { all: 0, installed: 0, favorites: 0, recent: 0, other: 0 },
+};
 let selectedId = "";
+let downloadProgressSignature = "";
+let downloadProgressDismissed = false;
+
+function renderDownloadProgress(progress) {
+  const node = byId("downloadProgress");
+  const textNode = byId("downloadProgressText");
+  const dismissButton = byId("downloadProgressDismiss");
+  if (!node || !textNode || !dismissButton) return;
+  const current = progress && typeof progress === "object" ? progress : null;
+  const signature = current ? JSON.stringify(current) : "";
+  if (signature !== downloadProgressSignature) {
+    downloadProgressSignature = signature;
+    downloadProgressDismissed = false;
+  }
+  if (!current) {
+    node.hidden = true;
+    textNode.textContent = "";
+    node.removeAttribute("title");
+    return;
+  }
+  const active = current.active === true;
+  const total = Math.max(0, Number(current.total) || 0);
+  const finished = Math.max(0, Number(current.finished) || 0);
+  const failures = Math.max(0, Number(current.failures) || 0);
+  const label = String(current.label || "").trim() || (active ? S.downloadActive : S.downloadComplete);
+  const item = String(current.item || "").trim();
+  const parts = [label, item];
+  if (total > 0) parts.push(`${finished}/${total}`);
+  if (failures > 0) parts.push(S.downloadFailures.replace("{0}", String(failures)));
+  textNode.textContent = parts.filter(Boolean).join(" · ");
+  if (current.error) node.title = String(current.error).slice(0, 400);
+  else node.removeAttribute("title");
+  dismissButton.hidden = active;
+  dismissButton.setAttribute("aria-label", S.dismissProgress);
+  if (!dismissButton.dataset.bound) {
+    dismissButton.dataset.bound = "true";
+    dismissButton.addEventListener("click", () => {
+      if (state.downloadProgress?.active) return;
+      downloadProgressDismissed = true;
+      node.hidden = true;
+    });
+  }
+  node.hidden = !active && downloadProgressDismissed;
+}
+
+let libraryRequest = 0;
+let gridNextOffset = 0;
+let gridPageLoading = false;
+let railGameResults = [];
+let railGamesRequest = 0;
+let libraryLoaded = false;
+let otherCountRequest = 0;
+let refreshTimer = 0;
 let view = readPreference(VIEW_PREFERENCE_KEY, "list");
 let filter = "all";
 let query = "";
@@ -429,9 +573,262 @@ let plugin = { gameId: "", requestId: "", status: "idle", data: null, error: "" 
 let requestSequence = 0;
 let favoritePending = false;
 let selectionCommitTimer = 0;
+let countRefreshTimer = 0;
+
+function queryFilters(filterName) {
+  if (filterName === "favorites") return { favorite: true };
+  if (filterName === "recent") return { recent: true };
+  if (filterName === "installed") return { installed: true };
+  if (filterName === "other") return { not: { source: ["steam"] } };
+  return {};
+}
+
+function currentLibraryQuery(rail = false) {
+  if (state.surface === "big-picture") {
+    if (bigPictureMode === "home") {
+      return { filters: { recent: true }, sort: { field: "last_activity", order: "desc" }, limit: 10, fields: BIG_PICTURE_GAME_FIELDS };
+    }
+    const filters = queryFilters(bigPictureFilter);
+    const request = { filters, sort: { field: "name", order: "asc" }, limit: GRID_PAGE_SIZE, offset: 0, fields: BIG_PICTURE_GAME_FIELDS };
+    const needle = bigPictureQuery.trim();
+    if (needle) request.search = needle;
+    return request;
+  }
+  const filters = queryFilters(filter);
+  if (readyOnly) filters.installed = true;
+  const sortField = sort === "last" ? "last_activity" : sort;
+  const request = {
+    filters,
+    sort: { field: sortField, order: sortField === "name" ? "asc" : "desc" },
+    fields: rail ? RAIL_GAME_FIELDS : LIBRARY_GAME_FIELDS,
+  };
+  if (!rail && state.surface === "library" && view === "grid") {
+    request.limit = GRID_PAGE_SIZE;
+    request.offset = 0;
+  }
+  const needle = query.trim();
+  if (needle) request.search = needle;
+  return request;
+}
+
+function refreshGames(preferredGridOffset = 0) {
+  if (!theme) return;
+  const sequence = ++libraryRequest;
+  const request = currentLibraryQuery();
+  const recentQuery = state.surface === "big-picture" && bigPictureMode === "home";
+  if (request.limit) request.offset = Math.max(0, Math.floor(preferredGridOffset / GRID_PAGE_SIZE) * GRID_PAGE_SIZE);
+  gridNextOffset = request.limit ? request.offset + request.limit : 0;
+  gridPageLoading = Boolean(request.limit);
+  void theme.getGames(request).then((page) => {
+    if (sequence !== libraryRequest) return;
+    const items = Array.isArray(page.items) ? page.items : [];
+    gridPageLoading = false;
+    if (recentQuery) {
+      state.recentGames = items.slice(0, 10);
+    } else {
+      state.games = items;
+      state.total = Number(page.total) || 0;
+    }
+    state.counts = {
+      ...state.counts,
+      all: page.counts?.all ?? state.counts.all,
+      installed: page.counts?.installed ?? state.counts.installed,
+      favorites: page.counts?.favorites ?? state.counts.favorites,
+      recent: page.counts?.recent ?? state.counts.recent,
+    };
+    libraryLoaded = true;
+    const selectionItems = recentQuery ? state.recentGames : state.games;
+    if (!selectionItems.some((game) => game.id === selectedId)) {
+      // Preserve the old selection only when it belongs to this same query;
+      // on filter/search changes, fall back to the first matching result.
+      selectedId = selectionItems[0]?.id ?? "";
+      plugin = { gameId: "", requestId: "", status: "idle", data: null, error: "" };
+    }
+    render();
+    refreshRailGames();
+    if (selectedId) requestGameData(false);
+  }).catch(() => {
+    if (sequence !== libraryRequest) return;
+    gridPageLoading = false;
+    libraryLoaded = true;
+    render();
+  });
+}
+
+function loadNextGridPage() {
+  const bigPictureGridActive = state.surface === "big-picture" && bigPictureMode === "grid";
+  if (!theme || (!bigPictureGridActive && (state.surface !== "library" || view !== "grid")) || gridPageLoading
+    || gridNextOffset >= state.total) return Promise.resolve(false);
+  const sequence = libraryRequest;
+  const offset = gridNextOffset;
+  const request = currentLibraryQuery();
+  request.offset = offset;
+  gridPageLoading = true;
+  return theme.getGames(request).then((page) => {
+    if (sequence !== libraryRequest || offset !== gridNextOffset) return false;
+    const existing = new Set(state.games.map((game) => game.id));
+    const next = Array.isArray(page.items) ? page.items.filter((game) => game?.id && !existing.has(game.id)) : [];
+    state.games.push(...next);
+    gridNextOffset = offset + (Number(page.limit) || request.limit);
+    gridPageLoading = false;
+    if (bigPictureGridActive) renderBigPicture();
+    else renderGrid();
+    return next.length > 0;
+  }).catch(() => {
+    if (sequence === libraryRequest) gridPageLoading = false;
+    return false;
+  });
+}
+
+const gridScrollContainer = document.querySelector(".content");
+let gridRenderFrame = 0;
+function scheduleGridWindowRender() {
+  if (gridRenderFrame) return;
+  gridRenderFrame = requestAnimationFrame(() => { gridRenderFrame = 0; if (state.surface === "library" && view === "grid") renderGrid(); });
+}
+gridScrollContainer?.addEventListener("scroll", () => {
+  scheduleGridWindowRender();
+  if (state.surface !== "library" || view !== "grid") return;
+  if (gridScrollContainer.scrollTop + gridScrollContainer.clientHeight >= gridScrollContainer.scrollHeight - 700) loadNextGridPage();
+}, { passive: true });
+window.addEventListener("resize", scheduleGridWindowRender, { passive: true });
+
+bigPictureGrid.parentElement?.addEventListener("scroll", () => {
+  if (state.surface !== "big-picture" || bigPictureMode !== "grid") return;
+  const container = bigPictureGrid.parentElement;
+  if (container.scrollTop + container.clientHeight >= container.scrollHeight - 700) loadNextGridPage();
+}, { passive: true });
+
+function refreshRailGames() {
+  if (!theme || state.surface !== "library" || view !== "list") return;
+  const sequence = ++railGamesRequest;
+  const request = currentLibraryQuery(true);
+  request.sort = { field: railSort === "last" ? "last_activity" : "name", order: railSort === "last" ? "desc" : "asc" };
+  void theme.getGames(request).then((page) => {
+    if (sequence !== railGamesRequest || state.surface !== "library") return;
+    railGameResults = Array.isArray(page.items) ? page.items : [];
+    renderRail();
+  }).catch(() => undefined);
+}
+
+function scheduleGamesRefresh() {
+  window.clearTimeout(refreshTimer);
+  refreshTimer = window.setTimeout(() => {
+    refreshTimer = 0;
+    refreshGames();
+  }, 120);
+}
+
+function refreshOtherCount() {
+  if (!theme) return;
+  const sequence = ++otherCountRequest;
+  void theme.getGames({ filters: { not: { source: ["steam"] } }, limit: 1, fields: ["id"] }).then((page) => {
+    if (sequence !== otherCountRequest) return;
+    state.counts = { ...state.counts, other: Number(page.total) || 0 };
+    render();
+  }).catch(() => undefined);
+}
+
+function queryRelevantChange(previous, next) {
+  if (!previous) return true;
+  const nameChanged = String(previous.name || "") !== String(next.name || "");
+  const filters = state.surface === "big-picture" && bigPictureMode === "home"
+    ? { recent: true }
+    : queryFilters(state.surface === "big-picture" ? bigPictureFilter : filter);
+  if (filters.favorite && Boolean(previous.favorite) !== Boolean(next.favorite)) return true;
+  if ((filters.installed || readyOnly) && Boolean(previous.installed) !== Boolean(next.installed)) return true;
+  if (filters.recent && String(previous.lastActivity || "") !== String(next.lastActivity || "")) return true;
+  if (filters.not?.source && String(previous.source || "") !== String(next.source || "")) return true;
+  if (query.trim() && nameChanged) return true;
+  const sortField = state.surface === "big-picture"
+    ? bigPictureMode === "home" ? "lastActivity" : "name"
+    : sort === "last" ? "lastActivity" : sort;
+  if (sortField === "name" && nameChanged) return true;
+  return sortField === "lastActivity"
+    ? String(previous.lastActivity || "") !== String(next.lastActivity || "")
+    : sortField === "playtime"
+      ? Number(previous.playtime) !== Number(next.playtime)
+      : sortField === "name" && String(previous.name || "") !== String(next.name || "");
+}
+
+function scheduleCountsRefresh() {
+  window.clearTimeout(countRefreshTimer);
+  countRefreshTimer = window.setTimeout(() => {
+    countRefreshTimer = 0;
+    if (!theme) return;
+    void theme.getGames({ limit: 1, fields: ["id"] }).then((page) => {
+      state.counts = { ...state.counts, ...page.counts };
+      renderChrome();
+      renderBigPictureCounts();
+    }).catch(() => undefined);
+  }, 80);
+}
+
+function applyGamesUpdated(updated) {
+  if (!Array.isArray(updated) || !updated.length) return;
+  let requiresQuery = false;
+  let countsChanged = false;
+  const changed = [];
+  const beforeUpdated = new Map();
+  for (const game of updated) {
+    if (!game?.id) continue;
+    if (game.hidden) {
+      requiresQuery = true;
+      continue;
+    }
+    const index = state.games.findIndex((item) => item.id === game.id);
+    const recentIndex = state.recentGames.findIndex((item) => item.id === game.id);
+    const previous = index >= 0 ? state.games[index]
+      : recentIndex >= 0 ? state.recentGames[recentIndex] : null;
+    if (previous) beforeUpdated.set(game.id, previous);
+    if (!previous || queryRelevantChange(previous, game)) requiresQuery = true;
+    if (previous && (Boolean(previous.favorite) !== Boolean(game.favorite)
+      || Boolean(previous.installed) !== Boolean(game.installed)
+      || String(previous.source || "") !== String(game.source || "")
+      || String(previous.lastActivity || "") !== String(game.lastActivity || ""))) countsChanged = true;
+    if (index >= 0) state.games[index] = game;
+    if (recentIndex >= 0) state.recentGames[recentIndex] = game;
+    changed.push(game);
+    const railIndex = railGameResults.findIndex((item) => item.id === game.id);
+    if (railIndex >= 0) railGameResults[railIndex] = game;
+  }
+  if (!changed.length) {
+    if (requiresQuery) scheduleGamesRefresh();
+    return;
+  }
+  if (countsChanged) scheduleCountsRefresh();
+  if (requiresQuery) {
+    scheduleGamesRefresh();
+    if (selectedId && changed.some((game) => game.id === selectedId)) requestGameData(true, true);
+    return;
+  }
+  let regroupRail = false;
+  for (const game of changed) {
+    const previous = beforeUpdated.get(game.id);
+    if (previous) {
+      regroupRail ||= filter === "all" && Boolean(previous.favorite) !== Boolean(game.favorite);
+      regroupRail ||= JSON.stringify(previous.categories || []) !== JSON.stringify(game.categories || []);
+    }
+    for (const [key] of railGameRows) {
+      const marker = `\0${game.id}`;
+      if (key.endsWith(marker)) railGameButton(game, key.slice(0, -marker.length));
+    }
+  }
+  if (regroupRail) renderRail();
+  if (view === "grid" && state.surface !== "big-picture") patchGridItems(changed);
+  if (state.surface === "big-picture") renderBigPictureItems(changed);
+  if (selectedId && changed.some((game) => game.id === selectedId)) {
+    renderLibrarySelectionDetails();
+    requestGameData(true, true);
+    if (state.surface === "big-picture") renderBigPicture(true);
+  }
+}
 
 function selected() {
-  return state.games.find((game) => game.id === selectedId) || null;
+  const snapshots = state.surface === "big-picture" && bigPictureMode === "home"
+    ? [state.recentGames, state.games]
+    : [state.games, state.recentGames];
+  return snapshots.map((items) => items.find((game) => game.id === selectedId)).find(Boolean) || null;
 }
 
 // This module owns the snapshot and the rules that change it. Painting belongs
@@ -461,9 +858,29 @@ function selectGame(id) {
 }
 
 function setView(nextView) {
+  const previousView = view;
+  const previousIndex = previousView === "list" && nextView === "grid"
+    ? state.games.findIndex((game) => game.id === selectedId)
+    : -1;
+  const returningToList = previousView === "grid" && nextView !== "grid";
   view = nextView === "grid" ? "grid" : "list";
   writePreference(VIEW_PREFERENCE_KEY, view);
+  if (view === "grid" && state.surface === "library") {
+    const offset = previousIndex >= 0 ? previousIndex : 0;
+    // Drop the full List snapshot before rendering Grid, so the first frame
+    // does not construct every card while the paged request is in flight.
+    state.games = state.games.slice(offset, offset + GRID_PAGE_SIZE);
+    gridNextOffset = offset + state.games.length;
+    gridPageLoading = false;
+  }
   render();
+  if (view === "grid" && state.surface === "library") {
+    const offset = previousIndex >= 0 ? previousIndex : 0;
+    refreshGames(offset);
+    if (previousIndex >= 0) gridScrollContainer?.scrollTo({ top: 0, behavior: "auto" });
+  }
+  if (returningToList && state.surface === "library") refreshGames();
+  else if (view === "list" && state.surface === "library") refreshRailGames();
 }
 
 function requestGameData(force, selectionOnly = false) {
@@ -507,18 +924,29 @@ function applyState(data) {
   document.documentElement.dataset.uiScale =
     preferenceScale >= 1.7 ? "large" : preferenceScale >= 1.2 ? "compact" : "normal";
   state.busy = Boolean(data.busy);
-  document.documentElement.toggleAttribute("data-reduced-motion", data.reducedMotion === true);
-  state.games = Array.isArray(data.games) ? data.games : [];
-  if (!state.games.some((game) => game.id === selectedId)) {
-    selectedId = state.games[0]?.id ?? "";
-  }
-  if (state.surface !== previousSurface) {
+  state.downloadProgress = data.downloadProgress && typeof data.downloadProgress === "object"
+    ? data.downloadProgress : null;
+  renderDownloadProgress(state.downloadProgress);
+  document.documentElement.toggleAttribute("data-reduced-effects", data.reducedEffects === true);
+  const surfaceChanged = state.surface !== previousSurface;
+  if (surfaceChanged) {
     plugin = { gameId: "", requestId: "", status: "idle", data: null, error: "" };
     if (state.surface === "big-picture") resetBigPictureView();
   }
+  if (!libraryLoaded) {
+    refreshGames();
+    refreshOtherCount();
+    syncSurface();
+    return;
+  }
+  if (surfaceChanged) {
+    syncSurface();
+    refreshGames();
+    return;
+  }
   render();
   syncSurface();
-  if (selectedId !== previousSelected || state.surface !== previousSurface) {
+  if (selectedId !== previousSelected) {
     requestGameData(false);
   } else if (!selectedId) {
     plugin = { gameId: "", requestId: "", status: "empty", data: null, error: "" };
@@ -553,18 +981,56 @@ let readyOnly = false;
 let railSort = "name";
 const collapsedRailGroups = new Set();
 const railGameRows = new Map();
+let railLayoutSignature = "";
 let backgroundArtworkRequestID = 0;
 let railArtworkObserver = null;
 let backgroundArtworkObserver = null;
 const pendingBackgroundArtwork = new WeakMap();
+const backgroundArtworkTimers = new WeakMap();
+const HERO_ART_REVEAL_TIMEOUT_MS = 4000;
+let heroArtSequence = 0;
+let heroVisibleLayer = "heroArtA";
+
+function setHeroArtwork(source) {
+  const layers = [byId("heroArtA"), byId("heroArtB")];
+  if (layers.some((layer) => !layer)) {
+    console.error("Steam-like hero artwork layers are missing from the library markup.");
+    return;
+  }
+  const safe = source ? safeArtworkURL(source) : "";
+  const current = layers.find((layer) => layer.id === heroVisibleLayer) || layers[0];
+  const incoming = layers.find((layer) => layer !== current);
+  const sequence = ++heroArtSequence;
+  if (!safe) {
+    current.classList.remove("is-visible");
+    incoming.classList.remove("is-visible");
+    setBackgroundArtwork(current, "", "banner");
+    setBackgroundArtwork(incoming, "", "banner");
+    return;
+  }
+  if (current.dataset.artworkSource === safe && current.classList.contains("is-visible")) return;
+  incoming.classList.remove("is-visible");
+  setBackgroundArtwork(incoming, safe, "banner");
+  const startedAt = performance.now();
+  const reveal = () => {
+    if (sequence !== heroArtSequence || !incoming.isConnected || incoming.dataset.artworkSource !== safe || incoming.dataset.artworkRole !== "banner") return;
+    incoming.classList.add("is-visible");
+    current.classList.remove("is-visible");
+    heroVisibleLayer = incoming.id;
+  };
+  const checkReady = (now) => {
+    if (sequence !== heroArtSequence || incoming.dataset.artworkSource !== safe || incoming.dataset.artworkRole !== "banner") return;
+    if (incoming.dataset.artworkOptimized === "true" && incoming.style.backgroundImage && incoming.style.backgroundImage !== "none") {
+      requestAnimationFrame(reveal);
+    } else if (now - startedAt < HERO_ART_REVEAL_TIMEOUT_MS) {
+      requestAnimationFrame(checkReady);
+    }
+  };
+  requestAnimationFrame(checkReady);
+}
 
 function railGamesList() {
-  const filtered = state.games.filter((game) => {
-    if (filter !== "all" && !matchesFilter(game, filter)) return false;
-    if (readyOnly && !game.installed) return false;
-    return !query.trim() || String(game.name).toLowerCase().includes(query.trim().toLowerCase());
-  });
-  return sortedGames(filtered, railSort);
+  return railGameResults;
 }
 
 function thumbnailURL(sourceUrl, role, elementNode) {
@@ -575,12 +1041,14 @@ function loadImageArtwork(image, sourceUrl, role, onFailure) {
   loadArtwork(image, sourceUrl, role, onFailure);
 }
 
-function setBackgroundArtwork(node, sourceUrl, role) {
-  const source = safeArtworkURL(sourceUrl);
-  if (node.dataset.artworkSource === source
-    && (node.dataset.thumbnailPending === "true"
-      || (node.style.backgroundImage && node.dataset.artworkOptimized !== "false"))) return;
+function backgroundArtworkPixels(url) {
+  const match = /\/(?:width|height)\/(\d+)\?src=/.exec(url || "");
+  return match ? Number(match[1]) : 0;
+}
+
+function startBackgroundArtwork(node, source, role) {
   node.dataset.artworkSource = source;
+  node.dataset.artworkRole = role;
   node.dataset.artworkOptimized = "false";
   const requestID = String(++backgroundArtworkRequestID);
   node.dataset.artworkRequest = requestID;
@@ -588,19 +1056,37 @@ function setBackgroundArtwork(node, sourceUrl, role) {
   if (!source) {
     pendingBackgroundArtwork.delete(node);
     backgroundArtworkObserver?.unobserve(node);
+    delete node.dataset.artworkURL;
     setArtwork(node, "");
     return;
   }
+  const optimizable = /^(https:\/\/|\/artwork\/)/i.test(source);
   const thumbnail = thumbnailURL(source, role, node);
   node.dataset.artworkURL = thumbnail;
-  if (thumbnail === source) {
-    setArtwork(node, "");
-    pendingBackgroundArtwork.set(node, { source, role });
-    observeBackgroundArtwork(node);
+  pendingBackgroundArtwork.set(node, { source, role });
+  if (!optimizable) {
+    pendingBackgroundArtwork.delete(node);
+    backgroundArtworkObserver?.unobserve(node);
+    node.dataset.artworkOptimized = "true";
+    setArtwork(node, source);
     return;
   }
-  pendingBackgroundArtwork.set(node, { source, role });
   observeBackgroundArtwork(node);
+  if (thumbnail === source) {
+    // A detached or hidden card has no measurable size yet. Keep its layer
+    // empty until ResizeObserver can request the final fitted image; briefly
+    // painting the original here makes carousel art look blurry before it
+    // sharpens a moment later.
+    const bounds = node.getBoundingClientRect();
+    if (!node.isConnected || bounds.width <= 0 || bounds.height <= 0) {
+      node.dataset.thumbnailPending = "true";
+      return;
+    }
+    // A visible element with no optimized URL can still use the original.
+    node.dataset.artworkOptimized = "true";
+    setArtwork(node, source);
+    return;
+  }
 
   // CSS backgrounds have no error event. Probe the optimized local file once,
   // then let the browser reuse its HTTP cache for the visible background.
@@ -623,22 +1109,60 @@ function setBackgroundArtwork(node, sourceUrl, role) {
   probe.src = thumbnail;
 }
 
+function setBackgroundArtwork(node, sourceUrl, role) {
+  const source = safeArtworkURL(sourceUrl);
+  const hasArtwork = node.style.backgroundImage && node.style.backgroundImage !== "none";
+  if (node.dataset.artworkSource === source && node.dataset.artworkRole === role
+    && (node.dataset.thumbnailPending === "true"
+      || (hasArtwork && node.dataset.artworkOptimized !== "false"))) return;
+  startBackgroundArtwork(node, source, role);
+}
+
+function refreshBackgroundArtwork(target, pending) {
+  if (!target.isConnected || target.dataset.artworkSource !== pending.source || target.dataset.artworkRole !== pending.role) return;
+  const bounds = target.getBoundingClientRect();
+  if (bounds.width <= 0 || bounds.height <= 0) return;
+  const desired = thumbnailURL(pending.source, pending.role, target);
+  if (!desired || desired === target.dataset.artworkURL) return;
+  const currentPixels = backgroundArtworkPixels(target.dataset.artworkURL);
+  const desiredPixels = backgroundArtworkPixels(desired);
+  if (currentPixels && desiredPixels) {
+    const threshold = Math.max(12, Math.round(currentPixels * 0.12));
+    if (Math.abs(desiredPixels - currentPixels) < threshold) return;
+  }
+  startBackgroundArtwork(target, pending.source, pending.role);
+}
+
+function scheduleBackgroundArtworkRefresh(target, pending) {
+  const existing = backgroundArtworkTimers.get(target);
+  if (existing !== undefined) clearTimeout(existing);
+  const refresh = () => {
+    backgroundArtworkTimers.delete(target);
+    refreshBackgroundArtwork(target, pending);
+  };
+  // A selected recent card animates its width. Wait for the transition to
+  // finish so the banner/logo requests the final size, not many intermediate
+  // sizes that make the image flicker or stay small and blurry.
+  const delay = typeof window.requestAnimationFrame === "function" ? 140 : 0;
+  if (!delay) refresh();
+  else backgroundArtworkTimers.set(target, window.setTimeout(refresh, delay));
+}
+
 function observeBackgroundArtwork(node) {
   backgroundArtworkObserver ??= new ResizeObserver((entries) => {
     for (const entry of entries) {
       const target = entry.target;
       const pending = pendingBackgroundArtwork.get(target);
-      if (!pending) continue;
+      if (!pending) {
+        backgroundArtworkObserver?.unobserve(target);
+        continue;
+      }
       if (!target.isConnected) {
         pendingBackgroundArtwork.delete(target);
         backgroundArtworkObserver?.unobserve(target);
         continue;
       }
-      const desired = thumbnailURL(pending.source, pending.role, target);
-      if (desired === target.dataset.artworkURL) continue;
-      target.dataset.artworkOptimized = "false";
-      delete target.dataset.thumbnailPending;
-      setBackgroundArtwork(target, pending.source, pending.role);
+      scheduleBackgroundArtworkRefresh(target, pending);
     }
   });
   backgroundArtworkObserver.observe(node);
@@ -702,9 +1226,6 @@ function logoNode(game) {
     image.loading = "eager";
     image.decoding = "async";
     image.fetchPriority = "high";
-    loadImageArtwork(image, game.logo, "logo", () => {
-      if (image.isConnected) image.replaceWith(element("div", "logo-text", displayName(game.name).toUpperCase()));
-    });
     return image;
   }
   return element("div", "logo-text", displayName(game.name).toUpperCase());
@@ -727,7 +1248,7 @@ function renderChrome() {
   byId("listBtn").classList.toggle("active", view === "list");
   byId("gridBtn").classList.toggle("active", view === "grid");
   byId("search").value = query;
-  byId("topStatus").textContent = S.gamesCount.replace("{0}", number(state.games.length, 0));
+  byId("topStatus").textContent = S.gamesCount.replace("{0}", number(state.counts.all, 0));
 }
 
 function buildRailGroups(games) {
@@ -835,6 +1356,7 @@ function renderRail() {
     const collapsed = !searching && collapsedRailGroups.has(group.key);
     const header = element("button", `rail-group-btn${collapsed ? " is-collapsed" : ""}`);
     header.type = "button";
+    header.dataset.groupKey = group.key;
     header.setAttribute("aria-expanded", String(!collapsed));
     header.append(
       element("span", "rail-group-sign", collapsed ? "+" : "−"),
@@ -870,7 +1392,23 @@ function renderRail() {
     button.remove();
     railGameRows.delete(key);
   }
-  railGames.replaceChildren(...nodes);
+  const signature = groups.map((group) => `${group.key}:${!searching && collapsedRailGroups.has(group.key) ? 1 : 0}:${group.games.map((game) => game.id).join(",")}`).join("|");
+  if (signature !== railLayoutSignature || railGames.childElementCount !== nodes.length) {
+    const focusedGameID = railGames.contains(document.activeElement)
+      ? document.activeElement.closest("[data-game-id]")?.dataset.gameId || ""
+      : "";
+    const focusedGroupKey = railGames.contains(document.activeElement)
+      ? document.activeElement.closest("[data-group-key]")?.dataset.groupKey || ""
+      : "";
+    railGames.replaceChildren(...nodes);
+    railLayoutSignature = signature;
+    const focusTarget = focusedGameID
+      ? railGames.querySelector(`[data-game-id="${CSS.escape(focusedGameID)}"]`)
+      : focusedGroupKey
+        ? railGames.querySelector(`[data-group-key="${CSS.escape(focusedGroupKey)}"]`)
+        : null;
+    focusTarget?.focus({ preventScroll: true });
+  }
 }
 
 const DEFAULT_TINT_RGB = "27, 40, 56";
@@ -987,21 +1525,37 @@ function updateHeroTint(game, art) {
 
 function renderHero(game) {
   if (view !== "list" || state.surface === "big-picture") {
-    setBackgroundArtwork(hero, "", "banner");
+    setHeroArtwork("");
     byId("heroLogo").replaceChildren();
     updateHeroTint(null, "");
     return;
   }
   if (!game) {
-    hero.style.backgroundImage = "none";
+    setHeroArtwork("");
     updateHeroTint(null, "");
     byId("heroLogo").replaceChildren(element("div", "logo-text", "PLAYNUX"));
     return;
   }
   const art = game.background || game.cover;
-  setBackgroundArtwork(hero, art, "banner");
+  setHeroArtwork(art);
   updateHeroTint(game, art);
-  byId("heroLogo").replaceChildren(logoNode(game));
+  const heroLogo = byId("heroLogo");
+  const logoSource = safeArtworkURL(game.logo);
+  const currentLogo = heroLogo.firstElementChild;
+  if (currentLogo?.dataset.logoSource === logoSource) return;
+  const nextLogo = logoNode(game);
+  nextLogo.dataset.logoSource = logoSource;
+  heroLogo.replaceChildren(nextLogo);
+  if (nextLogo.tagName === "IMG" && game.logo) {
+    // Load after attaching so the hero's CSS height provides the size for a
+    // single optimized request instead of showing the original and swapping.
+    loadImageArtwork(nextLogo, game.logo, "logo", () => {
+      if (!nextLogo.isConnected) return;
+      const fallback = element("div", "logo-text", displayName(game.name).toUpperCase());
+      fallback.dataset.logoSource = logoSource;
+      nextLogo.replaceWith(fallback);
+    });
+  }
 }
 
 function protonTierLabel(tier) {
@@ -1278,6 +1832,10 @@ function renderLibrarySelectionDetails() {
 }
 
 let gridArtworkObserver = null;
+const gridTiles = new Map();
+const GRID_WINDOW_ROWS = 8;
+let gridTopSpacer = null;
+let gridBottomSpacer = null;
 
 function observeGridArtwork(image, sourceUrl) {
   if (typeof IntersectionObserver !== "function") {
@@ -1311,50 +1869,161 @@ function observeGridArtwork(image, sourceUrl) {
 }
 
 function renderGrid() {
-  const games = sortedGames(filterGames(filter, query), sort);
+  const games = filterGames(filter, query);
   byId("gridTitle").textContent = S.allGames;
-  byId("gridCount").textContent = `(${games.length}/${state.games.length})`;
-  grid.querySelectorAll(".tile, .grid-empty").forEach((tile) => {
-    const image = tile.querySelector(".poster-image");
-    if (image) {
-      gridArtworkObserver?.unobserve(image);
-      loadImageArtwork(image, "", "cover");
-    }
-    tile.remove();
-  });
+  byId("gridCount").textContent = `(${games.length}/${state.counts.all})`;
+  let empty = grid.querySelector(":scope > .grid-empty");
   if (!games.length) {
-    const empty = element("p", "plugin-note grid-empty", S.emptyFilter);
-    empty.style.gridColumn = "1/-1";
-    grid.append(empty);
+    for (const tile of gridTiles.values()) {
+      const image = tile.querySelector(".poster-image");
+      if (image) gridArtworkObserver?.unobserve(image);
+      tile.remove();
+    }
+    gridTiles.clear();
+    gridTopSpacer?.remove();
+    gridBottomSpacer?.remove();
+    if (!empty) {
+      empty = element("p", "plugin-note grid-empty", S.emptyFilter);
+      empty.style.gridColumn = "1/-1";
+    }
+    const head = grid.querySelector(":scope > .gridhead");
+    grid.replaceChildren(...[head, empty].filter(Boolean));
     return;
   }
-  for (const game of games) {
-    const tile = element("button", `tile${game.id === selectedId ? " selected" : ""}`);
-    tile.type = "button";
-    tile.dataset.gameId = game.id;
-    tile.title = game.name;
-    const poster = element("div", "poster");
-    if (game.cover || game.background) {
-      const image = element("img", "poster-image");
-      image.alt = "";
-      image.loading = "eager";
-      image.decoding = "async";
-      image.draggable = false;
-      poster.append(image);
-      observeGridArtwork(image, game.cover || game.background);
-    } else {
-      poster.classList.add("poster-fallback");
-      poster.textContent = initials(game.name);
+  empty?.remove();
+  const head = grid.querySelector(":scope > .gridhead");
+  const content = document.querySelector(".content");
+  if (!content) return;
+  const templateColumns = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+  const columns = Math.max(1, templateColumns);
+  const sampleTile = grid.querySelector(":scope > .tile");
+  const measuredHeight = sampleTile?.getBoundingClientRect().height || 0;
+  const rowHeight = Math.max(1, measuredHeight + parseFloat(getComputedStyle(grid).rowGap || "0") || 320);
+  const gridTop = grid.getBoundingClientRect().top - content.getBoundingClientRect().top + content.scrollTop;
+  const firstRow = Math.max(0, Math.floor((content.scrollTop - gridTop) / rowHeight) - 2);
+  const start = Math.min(games.length, Math.floor(firstRow / GRID_WINDOW_ROWS) * GRID_WINDOW_ROWS * columns);
+  const end = Math.min(games.length, start + GRID_WINDOW_ROWS * columns * 2);
+  const windowGames = games.slice(start, end);
+  const makeSpacer = (name) => {
+    let spacer = name === "top" ? gridTopSpacer : gridBottomSpacer;
+    if (!spacer) { spacer = element("div", `grid-window-spacer ${name}`); spacer.setAttribute("aria-hidden", "true"); }
+    return spacer;
+  };
+  gridTopSpacer = makeSpacer("top");
+  gridBottomSpacer = makeSpacer("bottom");
+  const topHeight = Math.floor(start / columns) * rowHeight;
+  const bottomHeight = Math.ceil((games.length - end) / columns) * rowHeight;
+  gridTopSpacer.style.height = `${topHeight}px`;
+  gridBottomSpacer.style.height = `${bottomHeight}px`;
+  gridTopSpacer.hidden = topHeight <= 0;
+  gridBottomSpacer.hidden = bottomHeight <= 0;
+  gridTopSpacer.style.gridColumn = "1 / -1";
+  gridBottomSpacer.style.gridColumn = "1 / -1";
+  const nodes = windowGames.map((game) => {
+    let tile = gridTiles.get(game.id);
+    if (!tile) {
+      tile = element("button", "tile");
+      tile.type = "button";
+      tile.dataset.gameId = game.id;
+      const poster = element("div", "poster");
+      const footer = element("div", "tile-footer");
+      footer.append(element("div", "tilemeta"));
+      tile.append(poster, footer);
+      tile.addEventListener("click", () => {
+        selectGame(tile.dataset.gameId);
+        setView("list");
+      });
+      gridTiles.set(game.id, tile);
     }
-    const footer = element("div", "tile-footer");
-    // Delivery correction: the normal Grid footer shows only the playtime.
-    footer.append(element("div", "tilemeta", hours(game.playtime)));
-    tile.append(poster, footer);
-    tile.addEventListener("click", () => {
-      selectGame(game.id);
-      setView("list");
-    });
-    grid.append(tile);
+    tile.classList.toggle("selected", game.id === selectedId);
+    tile.title = game.name;
+    const poster = tile.querySelector(".poster");
+    const art = game.cover || game.background || "";
+    let image = poster.querySelector(".poster-image");
+    if (art) {
+      poster.classList.remove("poster-fallback");
+      if (!image) {
+        image = element("img", "poster-image");
+        image.alt = "";
+        image.loading = "eager";
+        image.decoding = "async";
+        image.draggable = false;
+        poster.replaceChildren(image);
+        observeGridArtwork(image, art);
+      } else if (image.dataset.artworkSource !== art) {
+        gridArtworkObserver?.unobserve(image);
+        loadImageArtwork(image, "", "cover");
+        image.removeAttribute("src");
+        observeGridArtwork(image, art);
+      }
+    } else {
+      if (image) {
+        gridArtworkObserver?.unobserve(image);
+        loadImageArtwork(image, "", "cover");
+      }
+      poster.classList.add("poster-fallback");
+      const fallback = initials(game.name);
+      if (poster.textContent !== fallback) poster.textContent = fallback;
+    }
+    const meta = tile.querySelector(".tilemeta");
+    const time = hours(game.playtime);
+    if (meta.textContent !== time) meta.textContent = time;
+    return tile;
+  });
+  const activeIDs = new Set(windowGames.map((game) => game.id));
+  for (const [id, tile] of gridTiles) {
+    if (activeIDs.has(id)) continue;
+    const image = tile.querySelector(".poster-image");
+    if (image) gridArtworkObserver?.unobserve(image);
+    tile.remove();
+    gridTiles.delete(id);
+  }
+  const desired = [head, ...(topHeight > 0 ? [gridTopSpacer] : []), ...nodes,
+    ...(bottomHeight > 0 ? [gridBottomSpacer] : [])];
+  if (desired.some((node, index) => grid.children[index] !== node) || grid.children.length !== desired.length) {
+    const focusedID = grid.contains(document.activeElement) ? document.activeElement.dataset.gameId : "";
+    grid.replaceChildren(...desired);
+    if (focusedID) grid.querySelector(`[data-game-id="${CSS.escape(focusedID)}"]`)?.focus({ preventScroll: true });
+  }
+}
+
+function patchGridItems(games) {
+  for (const game of games) {
+    const tile = gridTiles.get(game.id);
+    if (!tile) continue;
+    tile.classList.toggle("selected", game.id === selectedId);
+    tile.title = game.name;
+    const poster = tile.querySelector(".poster");
+    const artwork = game.cover || game.background || "";
+    let image = poster.querySelector(".poster-image");
+    if (artwork) {
+      poster.classList.remove("poster-fallback");
+      if (!image) {
+        image = element("img", "poster-image");
+        image.alt = "";
+        image.loading = "eager";
+        image.decoding = "async";
+        image.draggable = false;
+        poster.replaceChildren(image);
+        observeGridArtwork(image, artwork);
+      } else if (image.dataset.artworkSource !== artwork) {
+        gridArtworkObserver?.unobserve(image);
+        loadImageArtwork(image, "", "cover");
+        image.removeAttribute("src");
+        observeGridArtwork(image, artwork);
+      }
+    } else {
+      if (image) {
+        gridArtworkObserver?.unobserve(image);
+        loadImageArtwork(image, "", "cover");
+      }
+      poster.classList.add("poster-fallback");
+      const fallback = initials(game.name);
+      if (poster.textContent !== fallback) poster.textContent = fallback;
+    }
+    const meta = tile.querySelector(".tilemeta");
+    const time = hours(game.playtime);
+    if (meta.textContent !== time) meta.textContent = time;
   }
 }
 
@@ -1402,16 +2071,14 @@ function localizeLibrary() {
 // Library interactions: search, filters, actions, view switch, and sorting.
 byId("search").addEventListener("input", (event) => {
   query = event.target.value;
-  renderRail();
-  renderGrid();
+  scheduleGamesRefresh();
 });
 
 byId("search").addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   query = "";
   byId("search").value = "";
-  renderRail();
-  renderGrid();
+  refreshGames();
   byId("search").blur();
 });
 
@@ -1420,31 +2087,24 @@ byId("railHomeBtn")?.addEventListener("click", () => {
   readyOnly = false;
   query = "";
   setView("grid");
+  refreshGames();
 });
 
 byId("railGridBtn")?.addEventListener("click", () => setView("grid"));
 
 byId("railFilterSelect")?.addEventListener("change", (event) => {
   filter = event.target.value || "all";
-  const firstMatch = railGamesList()[0];
-  if (firstMatch && !railGamesList().some((game) => game.id === selectedId)) {
-    selectGame(firstMatch.id);
-  }
-  render();
+  refreshGames();
 });
 
 byId("railReadyBtn")?.addEventListener("click", () => {
   readyOnly = !readyOnly;
-  const matches = railGamesList();
-  if (matches.length && !matches.some((game) => game.id === selectedId)) {
-    selectGame(matches[0].id);
-  }
-  render();
+  refreshGames();
 });
 
 byId("railSortBtn")?.addEventListener("click", () => {
   railSort = railSort === "name" ? "last" : "name";
-  renderRail();
+  refreshRailGames();
 });
 
 const playMenuBtn = byId("playMenuBtn");
@@ -1496,7 +2156,7 @@ byId("favoriteBtn").addEventListener("click", () => {
 
 byId("gridSort").addEventListener("change", (event) => {
   sort = event.target.value;
-  renderGrid();
+  refreshGames();
 });
 
 // Big Picture own view state and host-surface lifecycle.
@@ -1742,13 +2402,13 @@ function setBigPictureArt(source) {
   const base = byId("bpbg");
   const layer = byId("bpbgNext");
   if (!next) {
-    setBackgroundArtwork(base, "", "banner");
+    setBackgroundArtwork(base, "", "big-banner");
     layer.style.backgroundImage = "none";
     layer.dataset.artworkSource = "";
     return;
   }
   if (!bigPictureRoot.classList.contains("open")) {
-    setBackgroundArtwork(base, next, "banner");
+    setBackgroundArtwork(base, next, "big-banner");
     return;
   }
   // Selection rendering is already coalesced after 50ms of idle input. Decode
@@ -1763,6 +2423,7 @@ function settleBigPictureBackdrop() {
     base.style.transition = "none";
     base.style.backgroundImage = layer.style.backgroundImage;
     base.dataset.artworkSource = layer.dataset.artworkSource || "";
+    if (layer.dataset.artworkURL) base.dataset.artworkURL = layer.dataset.artworkURL;
     base.style.opacity = "";
     void base.offsetWidth;
     base.style.transition = "";
@@ -1770,14 +2431,16 @@ function settleBigPictureBackdrop() {
   base.style.opacity = "";
   layer.style.transition = "none";
   layer.classList.remove("show");
-  setBackgroundArtwork(layer, "", "banner");
+  setBackgroundArtwork(layer, "", "big-banner");
   void layer.offsetWidth;
   layer.style.transition = "";
 }
 
-async function decodedBackdropURL(source) {
+async function decodedBackdropURL(source, element) {
   const safe = safeArtworkURL(source);
-  const candidates = [...new Set([thumbnailURL(safe, "banner"), safe].filter(Boolean))];
+  // Measure the visible backdrop so the Core cache provides a banner for the
+  // current viewport/DPR instead of reusing a cover-sized or original image.
+  const candidates = [...new Set([thumbnailURL(safe, "big-banner", element), safe].filter(Boolean))];
   for (const url of candidates) {
     try {
       const image = new Image();
@@ -1802,19 +2465,23 @@ async function decodedBackdropURL(source) {
 async function renderBigPictureBackdrop(next, sequence) {
   const base = byId("bpbg");
   const layer = byId("bpbgNext");
-  const url = await decodedBackdropURL(next);
+  const url = await decodedBackdropURL(next, base);
   if (sequence !== backdropSequence || next !== backdropSource) return;
   if (!url || !bigPictureRoot.classList.contains("open")) {
-    setBackgroundArtwork(base, next, "banner");
+    setBackgroundArtwork(base, next, "big-banner");
     return;
   }
-  if (document.documentElement.hasAttribute("data-reduced-motion")) {
+  if (document.documentElement.hasAttribute("data-reduced-effects")) {
     setArtwork(base, url);
     base.dataset.artworkSource = next;
+    base.dataset.artworkRole = "big-banner";
+    base.dataset.artworkURL = url;
     return;
   }
   setArtwork(layer, url);
   layer.dataset.artworkSource = next;
+  layer.dataset.artworkRole = "big-banner";
+  layer.dataset.artworkURL = url;
   requestAnimationFrame(() => {
     if (sequence !== backdropSequence || next !== backdropSource) return;
     base.style.opacity = "0";
@@ -1824,6 +2491,8 @@ async function renderBigPictureBackdrop(next, sequence) {
       base.style.transition = "none";
       base.style.backgroundImage = layer.style.backgroundImage;
       base.dataset.artworkSource = next;
+      base.dataset.artworkRole = "big-banner";
+      base.dataset.artworkURL = layer.dataset.artworkURL || "";
       base.style.opacity = "";
       void base.offsetWidth;
       base.style.transition = "";
@@ -1833,7 +2502,7 @@ async function renderBigPictureBackdrop(next, sequence) {
       layer.style.transition = "";
       layer.style.backgroundImage = "none";
       layer.dataset.artworkSource = "";
-    }, 220);
+    }, 120);
   });
 }
 
@@ -1854,6 +2523,7 @@ function openBigPicture(mode, reset) {
   applyTrailerSetting();
   updateHint();
   renderBigPicture();
+  if (state.surface === "big-picture") refreshGames();
 }
 
 function closeBigPicture() {
@@ -1864,8 +2534,8 @@ function closeBigPicture() {
   backdropSource = "";
   settleBigPictureBackdrop();
   bigPictureRoot.classList.remove("open");
-  setBackgroundArtwork(byId("bpbg"), "", "banner");
-  setBackgroundArtwork(byId("bpbgNext"), "", "banner");
+  setBackgroundArtwork(byId("bpbg"), "", "big-banner");
+  setBackgroundArtwork(byId("bpbgNext"), "", "big-banner");
   bigPictureGridArtworkObserver?.disconnect();
   bigPictureGrid.querySelectorAll(".poster").forEach(poster => setBackgroundArtwork(poster, "", "cover"));
   recentRow.querySelectorAll(".recent-card").forEach(card => setBackgroundArtwork(card, "", "cover"));
@@ -1922,25 +2592,9 @@ function changeBigPictureFilter(nextFilter) {
   if (!Object.hasOwn(bigPictureSelectionByFilter, nextFilter)) return;
   rememberBigPictureSelection();
   bigPictureFilter = nextFilter;
-  const games = gridFilterGames();
-  const current = games.find((game) => game.id === selectedId);
-  const remembered = games.find((game) => game.id === bigPictureSelectionByFilter[nextFilter]);
-  let target = current || remembered;
-  if (!target && games.length) {
-    const all = sortedGames(state.games, "name");
-    const positions = new Map(all.map((game, index) => [game.id, index]));
-    const currentIndex = all.findIndex((game) => game.id === selectedId);
-    target = games.reduce((closest, game) => {
-      if (!closest) return game;
-      const gameIndex = positions.get(game.id) ?? 0;
-      const closestIndex = positions.get(closest.id) ?? 0;
-      return Math.abs(gameIndex - currentIndex) < Math.abs(closestIndex - currentIndex) ? game : closest;
-    }, null);
-  }
-  if (target) {
-    bigPictureSelectionByFilter[nextFilter] = target.id;
-    if (target.id !== selectedId) selectGame(target.id);
-  }
+  bigPictureMode = "grid";
+  const remembered = bigPictureSelectionByFilter[nextFilter];
+  if (remembered) selectedId = remembered;
   openBigPicture("grid", true);
 }
 
@@ -2010,16 +2664,18 @@ function updateKeyboardControllerHints() {
 
 // Recent shelf, library grid, and selected-game summary for Big Picture.
 const recentCards = new Map();
+const bigPictureGridCards = new Map();
 let bigPictureGridArtworkObserver = null;
 let previousShelfSelectionId = "";
 let shelfScrollFrame = 0;
 let shelfScrollTarget = 0;
 let shelfScrollLastFrame = 0;
+const ARTWORK_REVEAL_TIMEOUT_MS = 4000;
 
 function animateShelfScroll(target) {
   const max = Math.max(0, recentRow.scrollWidth - recentRow.clientWidth);
   const end = Math.max(0, Math.min(max, target));
-  if (document.documentElement.hasAttribute("data-reduced-motion")) {
+  if (document.documentElement.hasAttribute("data-reduced-effects")) {
     cancelAnimationFrame(shelfScrollFrame);
     shelfScrollFrame = 0;
     recentRow.scrollLeft = end;
@@ -2031,7 +2687,9 @@ function animateShelfScroll(target) {
   const tick = (now) => {
     const elapsed = Math.max(1, now - shelfScrollLastFrame);
     shelfScrollLastFrame = now;
-    const progress = 1 - Math.exp(-elapsed / 60);
+    // Keep the selection in motion for a few frames so the carousel reads as
+    // a continuous slide instead of snapping to its final scroll position.
+    const progress = 1 - Math.exp(-elapsed / 92);
     const remaining = shelfScrollTarget - recentRow.scrollLeft;
     if (Math.abs(remaining) < .7) {
       recentRow.scrollLeft = shelfScrollTarget;
@@ -2045,12 +2703,31 @@ function animateShelfScroll(target) {
 }
 
 function recentGames() {
-  const played = state.games.filter((game) => Boolean(game.lastActivity) || playCount(game) > 0 || game.playtime > 0);
-  return sortedGames(played, "last").slice(0, 10);
+  return state.recentGames;
 }
 
 function gridFilterGames() {
-  return sortedGames(filterGames(bigPictureFilter, bigPictureQuery), "name");
+  return state.games;
+}
+
+function loadRecentLogo(image, source, name) {
+  loadImageArtwork(image, source, "logo", () => {
+    if (!image.isConnected) return;
+    const fallback = element("div", "recent-logo-text", displayName(name));
+    fallback.dataset.logoSource = source;
+    image.replaceWith(fallback);
+  });
+}
+
+function flushPendingRecentLogos(root) {
+  root.querySelectorAll(".recent-logo[data-logo-pending]").forEach((image) => {
+    if (!image.isConnected) return;
+    const source = image.dataset.logoPending;
+    const name = image.dataset.logoName || "";
+    delete image.dataset.logoPending;
+    delete image.dataset.logoName;
+    loadRecentLogo(image, source, name);
+  });
 }
 
 // Shelf cards are reused across renders so selecting a game animates the width
@@ -2061,6 +2738,12 @@ function recentCard(game, isSelected) {
     card = element("button", "recent-card");
     card.type = "button";
     card.dataset.gameId = game.id;
+    const artFront = element("span", "recent-art recent-art-front");
+    const artBack = element("span", "recent-art recent-art-back");
+    artFront.setAttribute("aria-hidden", "true");
+    artBack.setAttribute("aria-hidden", "true");
+    card.append(artFront, artBack);
+    card.dataset.artLayer = "front";
     card.addEventListener("click", () => {
       selectGame(game.id);
       openBigPicture("home", true);
@@ -2071,10 +2754,64 @@ function recentCard(game, isSelected) {
   card.classList.toggle("selected", isSelected);
   card.classList.toggle("has-banner", Boolean(game.background && game.background !== game.cover));
   const art = isSelected ? (game.background || game.cover || "") : (game.cover || game.background || "");
-  if (card.dataset.art !== art) {
+  const role = isSelected ? "banner-hd" : "cover";
+  if (card.dataset.art !== art || card.dataset.artRole !== role) {
+    const front = card.querySelector(".recent-art-front");
+    const back = card.querySelector(".recent-art-back");
+    const current = card.dataset.artLayer === "back" ? back : front;
+    const incoming = card.dataset.artLayer === "back" ? front : back;
+    const safeArt = art ? safeArtworkURL(art) : "";
     card.dataset.art = art;
-    if (art) setBackgroundArtwork(card, art, isSelected ? "banner" : "cover");
-    else card.style.backgroundImage = "none";
+    card.dataset.artRole = role;
+    if (!safeArt) {
+      // Invalidate any pending probe as well as clearing the visible layers.
+      setBackgroundArtwork(current, "", role);
+      setBackgroundArtwork(incoming, "", role);
+      current.classList.remove("is-visible");
+      incoming.classList.remove("is-visible");
+    } else {
+      // The visible layer is the old cover thumbnail. Do not stretch it into
+      // the selected banner while the Core creates/loads the new size from
+      // `safeArt` (the original artwork URL).
+      current.classList.remove("is-visible");
+      const alreadyLoaded = incoming.dataset.artworkSource === safeArt
+        && incoming.dataset.artworkRole === role
+        && incoming.dataset.artworkOptimized === "true"
+        && incoming.style.backgroundImage
+        && incoming.style.backgroundImage !== "none";
+      if (!alreadyLoaded) {
+        incoming.style.backgroundImage = "none";
+        if (incoming.dataset.artworkRole !== role) delete incoming.dataset.artworkSource;
+      }
+      incoming.dataset.artworkRole = role;
+      setBackgroundArtwork(incoming, safeArt, role);
+      const isCurrentArtwork = () => card.isConnected
+        && card.dataset.art === art
+        && card.dataset.artRole === role
+        && incoming.dataset.artworkSource === safeArt
+        && incoming.dataset.artworkRole === role;
+      const reveal = () => {
+        if (!isCurrentArtwork()) return;
+        requestAnimationFrame(() => {
+          if (!isCurrentArtwork()) return;
+          incoming.classList.add("is-visible");
+          current.classList.remove("is-visible");
+          card.dataset.artLayer = card.dataset.artLayer === "back" ? "front" : "back";
+        });
+      };
+      if (alreadyLoaded) reveal();
+      else {
+        const startedAt = performance.now();
+        const poll = (now) => {
+          if (!isCurrentArtwork()) return;
+          if (incoming.dataset.artworkOptimized === "true"
+            && incoming.style.backgroundImage
+            && incoming.style.backgroundImage !== "none") reveal();
+          else if (now - startedAt < ARTWORK_REVEAL_TIMEOUT_MS) requestAnimationFrame(poll);
+        };
+        requestAnimationFrame(poll);
+      }
+    }
   }
   const logo = card.querySelector(".recent-logo");
   const logoText = card.querySelector(".recent-logo-text");
@@ -2084,23 +2821,24 @@ function recentCard(game, isSelected) {
     if (logo) {
       if (logo.dataset.source !== game.logo) {
         logo.dataset.source = game.logo;
-        loadImageArtwork(logo, game.logo, "logo", () => {
-          if (logo.isConnected) logo.replaceWith(element("div", "recent-logo-text", displayName(game.name)));
-        });
+        loadRecentLogo(logo, game.logo, game.name);
       }
-    } else {
+      logoText?.remove();
+    } else if (logoText?.dataset.logoSource !== game.logo) {
+      logoText?.remove();
       const image = element("img", "recent-logo");
       image.dataset.source = game.logo;
       image.alt = "";
       image.loading = "eager";
       image.decoding = "async";
       image.fetchPriority = "high";
-      loadImageArtwork(image, game.logo, "logo", () => {
-        if (image.isConnected) image.replaceWith(element("div", "recent-logo-text", displayName(game.name)));
-      });
       card.append(image);
+      if (card.isConnected) loadRecentLogo(image, game.logo, game.name);
+      else {
+        image.dataset.logoPending = game.logo;
+        image.dataset.logoName = game.name;
+      }
     }
-    logoText?.remove();
   } else if (isSelected && game.logo === (game.background || game.cover)) {
     logo?.remove();
     logoText?.remove();
@@ -2109,7 +2847,9 @@ function recentCard(game, isSelected) {
     if (logoText) logoText.textContent = game.name;
     else card.append(element("div", "recent-logo-text", game.name));
   } else {
-    logo?.remove();
+    // Keep each card's logo image node warm while it is not selected. The CSS
+    // hides it; retaining the node avoids re-requesting the same logo on every
+    // selection change in the recent shelf.
     logoText?.remove();
   }
   return card;
@@ -2128,6 +2868,7 @@ function renderRecentShelf() {
   if (nodes.some((node, index) => recentRow.children[index] !== node)) {
     recentRow.replaceChildren(...nodes);
   }
+  flushPendingRecentLogos(recentRow);
   const previousIndex = games.findIndex((game) => game.id === previousShelfSelectionId);
   const selectedIndex = games.findIndex((game) => game.id === selectedId);
   const previousId = previousShelfSelectionId;
@@ -2180,19 +2921,17 @@ function keepShelfPeek(direction, previousId, previousIndex, selectedIndex) {
 
 function tabCounts() {
   return {
-    all: state.games.length,
-    installed: state.games.filter((game) => game.installed).length,
-    favorites: state.games.filter((game) => game.favorite).length,
-    other: state.games.filter((game) => matchesFilter(game, "other")).length,
+    all: state.counts.all,
+    installed: state.counts.installed,
+    favorites: state.counts.favorites,
+    other: state.counts.other,
   };
 }
 
 function renderGridCards() {
   const games = gridFilterGames();
-  bigPictureGridArtworkObserver?.disconnect();
-  bigPictureGrid.querySelectorAll(".poster").forEach(poster => setBackgroundArtwork(poster, "", "cover"));
   bigPictureGridArtworkObserver = "IntersectionObserver" in window
-    ? new IntersectionObserver((entries, observer) => {
+    ? bigPictureGridArtworkObserver || new IntersectionObserver((entries, observer) => {
       for (const entry of entries) {
         const poster = entry.target;
         if (!poster.isConnected) { observer.unobserve(poster); continue; }
@@ -2200,26 +2939,88 @@ function renderGridCards() {
       }
     }, { root: bigPictureGrid.parentElement, rootMargin: "300px 0px", threshold: 0.01 })
     : null;
-  bigPictureGrid.replaceChildren(...games.map((game) => {
-    const card = element("button", `bp-grid-card ${game.installed ? "is-installed" : "is-uninstalled"}${game.id === selectedId ? " selected" : ""}`);
-    card.type = "button";
-    card.dataset.gameId = game.id;
-    card.title = game.name;
-    const poster = element("div", "poster");
-    if (game.cover || game.background) {
-      poster.dataset.artwork = game.cover || game.background;
-      if (bigPictureGridArtworkObserver) bigPictureGridArtworkObserver.observe(poster);
-      else setBackgroundArtwork(poster, poster.dataset.artwork, "cover");
+  const ids = new Set(games.map((game) => game.id));
+  for (const [id, card] of bigPictureGridCards) {
+    if (ids.has(id)) continue;
+    const poster = card.querySelector(".poster");
+    if (poster) bigPictureGridArtworkObserver?.unobserve(poster);
+    card.remove();
+    bigPictureGridCards.delete(id);
+  }
+  const nodes = games.map((game) => {
+    let card = bigPictureGridCards.get(game.id);
+    if (!card) {
+      card = element("button", "bp-grid-card");
+      card.type = "button";
+      card.dataset.gameId = game.id;
+      const poster = element("div", "poster");
+      card.append(poster);
+      card.addEventListener("click", () => selectGame(card.dataset.gameId));
+      bigPictureGridCards.set(game.id, card);
     }
-    else {
+    card.classList.toggle("is-installed", Boolean(game.installed));
+    card.classList.toggle("is-uninstalled", !game.installed);
+    card.classList.toggle("selected", game.id === selectedId);
+    card.title = game.name;
+    const poster = card.querySelector(".poster");
+    const artwork = game.cover || game.background || "";
+    if (poster.dataset.artwork !== artwork) {
+      poster.dataset.artwork = artwork;
+      if (artwork) {
+        poster.classList.remove("poster-fallback");
+        poster.textContent = "";
+        if (bigPictureGridArtworkObserver) bigPictureGridArtworkObserver.observe(poster);
+        else setBackgroundArtwork(poster, artwork, "cover");
+      } else {
+        bigPictureGridArtworkObserver?.unobserve(poster);
+        setBackgroundArtwork(poster, "", "cover");
+        poster.classList.add("poster-fallback");
+        poster.textContent = initials(game.name);
+      }
+    } else if (!artwork && poster.textContent !== initials(game.name)) {
+      poster.textContent = initials(game.name);
+    }
+    return card;
+  });
+  const empty = bigPictureGrid.querySelector(":scope > .plugin-note");
+  if (!games.length) {
+    if (!empty) bigPictureGrid.append(element("p", "plugin-note", S.emptyFilter));
+  } else empty?.remove();
+  if (nodes.some((node, index) => bigPictureGrid.children[index] !== node)) {
+    const focusedID = bigPictureGrid.contains(document.activeElement) ? document.activeElement.dataset.gameId : "";
+    bigPictureGrid.replaceChildren(...nodes);
+    if (focusedID) bigPictureGrid.querySelector(`[data-game-id="${CSS.escape(focusedID)}"]`)?.focus({ preventScroll: true });
+  }
+}
+
+function renderBigPictureItems(changed) {
+  if (!Array.isArray(changed) || !changed.length) return;
+  const updated = new Map(changed.map((game) => [game.id, game]));
+  for (const [id, card] of recentCards) {
+    const game = updated.get(id);
+    if (game) recentCard(game, id === selectedId);
+  }
+  for (const [id, card] of bigPictureGridCards) {
+    const game = updated.get(id);
+    if (!game) continue;
+    card.classList.toggle("is-installed", Boolean(game.installed));
+    card.classList.toggle("is-uninstalled", !game.installed);
+    card.classList.toggle("selected", id === selectedId);
+    card.title = game.name;
+    const poster = card.querySelector(".poster");
+    const artwork = game.cover || game.background || "";
+    if (poster.dataset.artwork !== artwork) {
+      poster.dataset.artwork = artwork;
+      if (artwork && bigPictureGridArtworkObserver) {
+        bigPictureGridArtworkObserver.unobserve(poster);
+        bigPictureGridArtworkObserver.observe(poster);
+      } else setBackgroundArtwork(poster, artwork, "cover");
+    }
+    if (!artwork) {
       poster.classList.add("poster-fallback");
       poster.textContent = initials(game.name);
     }
-    card.append(poster);
-    card.addEventListener("click", () => selectGame(game.id));
-    return card;
-  }));
-  if (!games.length) bigPictureGrid.append(element("p", "plugin-note", S.emptyFilter));
+  }
 }
 
 // Single entry point the app state calls for this screen. The settings drawer
@@ -2277,7 +3078,7 @@ function renderBigPicture(selectionOnly = false) {
     requestAnimationFrame(() => bigPictureGrid.querySelector(".bp-grid-card.selected")?.scrollIntoView({
       block: "center",
       inline: "nearest",
-      behavior: document.documentElement.hasAttribute("data-reduced-motion") ? "auto" : "smooth",
+      behavior: document.documentElement.hasAttribute("data-reduced-effects") ? "auto" : "smooth",
     }));
   }
 }
@@ -2383,7 +3184,7 @@ function closeBigPictureSearch(returnFocus = true) {
     bigPictureQuery = "";
     byId("bpSearch").value = "";
     updateSearchCaret();
-    renderBigPicture();
+    refreshGames();
   }
   syncBigPictureTrailer(selected());
   if (returnFocus) byId("bpSearchBtn").focus({ preventScroll: true });
@@ -2406,13 +3207,17 @@ function submitBigPictureSearch() {
 function refreshBigPictureSearchResults(value) {
   bigPictureQuery = value;
   bpSearchPicking = false;
-  if (bigPictureMode !== "grid") changeBigPictureFilter("all");
-  const results = gridFilterGames();
-  if (results.length && !results.some((game) => game.id === selectedId)) selectGame(results[0].id);
-  // The cards are rebuilt on every keystroke: selecting a result only redraws
-  // the selection, which left the previous list on screen.
-  renderGridCards();
+  if (bigPictureMode !== "grid") {
+    bigPictureMode = "grid";
+    bigPictureFilter = "all";
+    openBigPicture("grid", true);
+  }
   updateSearchCaret();
+  scheduleGamesRefresh();
+  window.setTimeout(() => {
+    bpSearchPicking = gridFilterGames().length > 0;
+    updateSearchCaret();
+  }, 180);
 }
 
 // The runtime fills the key rows and keeps shift/caps, the caret keys, and the
@@ -2506,7 +3311,25 @@ function stepGrid(direction) {
   const list = gridFilterGames();
   const index = list.findIndex((game) => game.id === selectedId);
   if (index < 0) return;
-  const next = bigPictureNav.stepGrid(index, list.length, bigPictureNav.gridColumns(bigPictureGrid), direction);
+  const columns = bigPictureNav.gridColumns(bigPictureGrid);
+  let next = bigPictureNextIndex(index, list.length, columns, direction);
+  // If the selected card is on the last loaded row, fetch the next page before
+  // moving down so controller navigation never stops at the page boundary.
+  if (next < 0 && direction === "down" && index + columns >= list.length && list.length < state.total) {
+    void loadNextGridPage().then((loaded) => {
+      if (!loaded) return;
+      const expanded = gridFilterGames();
+      const target = Math.min(index + columns, expanded.length - 1);
+      if (target <= index) return;
+      selectGame(expanded[target].id);
+      requestAnimationFrame(() => {
+        const card = bigPictureGrid.querySelector(".bp-grid-card.selected");
+        card?.focus({ preventScroll: true });
+        bigPictureNav.reveal(card, "center");
+      });
+    });
+    return;
+  }
   if (next < 0 || next === index) return;
   selectGame(list[next].id);
   requestAnimationFrame(() => {
@@ -2653,7 +3476,7 @@ function handleLibraryAction(action) {
 
 // The library keeps its simple list walk; Big Picture has its own layout.
 function stepLibrary(delta) {
-  const list = filterGames(filter, query);
+  const list = gridFilterGames();
   if (!list.length) return;
   const current = Math.max(0, list.findIndex((game) => game.id === selectedId));
   selectGame(list[(current + delta + list.length) % list.length].id);
@@ -2739,20 +3562,30 @@ byId("navNotifications").addEventListener("click", () => sendToHost("action", { 
 
 // Public theme bridge: the runtime connection and the page bootstrap.
 //
-// The runtime validates the channel, publishes the library snapshot, and keeps
-// the stored preferences. Everything below is this theme reacting to it.
+// The runtime validates the channel, publishes state, and keeps preferences.
+// Library data is queried from Core through getGames().
 theme = window.PlaynuxTheme.bridge.connect({
+  // The Library shell includes its own Settings and Notifications controls.
+  ownsLibraryControls: true,
   // Big Picture provides its own Settings and Exit actions in the drawer.
   ownsBigPictureControls: true,
   onState(data) {
     if (applyLanguage()) localize();
     applyState(data);
   },
+  onGamesUpdated(games) {
+    applyGamesUpdated(games);
+  },
+  onLibraryChanged() {
+    refreshGames();
+    refreshOtherCount();
+  },
   onActionResult(result) {
     if (result.action !== "favorite") return;
     favoritePending = false;
     if (!result.ok) notice(result.error || S.favoriteError);
     renderList();
+    if (result.ok) refreshGames();
   },
   onPreferences() {
     applyStoredPreferences();

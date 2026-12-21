@@ -27,12 +27,13 @@ func newPlugin() *Plugin {
 
 func (p *Plugin) Manifest() pluginapi.Manifest {
 	return pluginapi.Manifest{
-		APIVersion:  pluginapi.SupportedAPIVersion,
-		ID:          "igdb",
-		Name:        "IGDB",
-		Version:     plugins.Version("igdb"),
-		Description: "Synopsis, dates, genres, companies, ratings, and trailers from IGDB.",
-		Kind:        pluginapi.KindMetadata,
+		APIVersion:      pluginapi.SupportedAPIVersion,
+		APIMinorVersion: pluginapi.SupportedAPIMinorVersion,
+		ID:              "igdb",
+		Name:            "IGDB",
+		Version:         plugins.Version("igdb"),
+		Description:     "Synopsis, dates, genres, companies, ratings, and trailers from IGDB.",
+		Kind:            pluginapi.KindMetadata,
 		Capabilities: []pluginapi.Capability{
 			pluginapi.CapabilityInfo,
 		},
@@ -59,6 +60,9 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 		Settings: []pluginapi.SettingField{
 			{Key: "client_id", Required: true},
 			{Key: "client_secret", Secret: true, Required: true},
+		},
+		Actions: []pluginapi.UIAction{
+			{ID: "igdb.search-images", Type: "search_images"},
 		},
 		Screens: []pluginapi.PluginScreen{{
 			ID:          "igdb",

@@ -7,12 +7,14 @@ import (
 
 func (p *Provider) Manifest() pluginapi.Manifest {
 	return pluginapi.Manifest{
-		APIVersion:  pluginapi.SupportedAPIVersion,
-		ID:          "gog",
-		Name:        "GOG",
-		Version:     plugins.Version("gog"),
-		Description: "GOG library through Heroic and web sign-in.",
-		Kind:        pluginapi.KindStore,
+		APIVersion:      pluginapi.SupportedAPIVersion,
+		APIMinorVersion: pluginapi.SupportedAPIMinorVersion,
+		ID:              "gog",
+		Name:            "GOG",
+		Version:         plugins.Version("gog"),
+		Description:     "GOG library through Heroic and web sign-in.",
+		Icon:            "assets/icon.png",
+		Kind:            pluginapi.KindStore,
 		Capabilities: []pluginapi.Capability{
 			pluginapi.CapabilityLibrary,
 			pluginapi.CapabilityLaunch,

@@ -1,7 +1,7 @@
 # Steam-like theme
 
 A Steam-style library interface with three views: List, Grid, and an independent
-Big Picture screen. It uses only the public v2 theme bridge; it never reaches
+Big Picture screen. It uses only the public v3 theme bridge; it never reaches
 into the host DOM.
 
 ## Files
@@ -22,8 +22,8 @@ There is no framework and no bundler. `build-theme.mjs` concatenates the source
 files in dependency order: vocabulary and helpers, then state, then the screens,
 then the bridge handshake. `app.css` is an import list over `src/**/*.css`, and
 `index.html` is the concatenated markup. Every screen is plain JavaScript that
-reads the public snapshot and writes DOM nodes; untrusted game text always goes
-through `textContent`.
+queries the library through `getGames`, keeps only its current page, and writes
+DOM nodes; untrusted game text always goes through `textContent`.
 
 The source is organized by responsibility:
 
@@ -59,10 +59,11 @@ The source is organized by responsibility:
   is never left filtered behind a closed overlay.
 - Sizes are relative: the root follows the window and the host text scale, and
   the Big Picture chrome uses rem/em.
-- Collections (Favorites, Recent, Installed) filter the real library. The Big
-  Picture grid tabs use installed, favorite, and non-Steam state.
+- Collections (Favorites, Recent, Installed) and the Big Picture grid tabs are
+  Core queries through `getGames`. The theme keeps the current pages and adds
+  the next page near the end.
 - The details band has a persistent favorite toggle. The theme sends the action;
-  the host saves and publishes the new snapshot.
+  the host saves and publishes the updated games.
 - Big Picture requests trailer sources only after a game remains selected for
   three seconds, and only while the theme option is enabled. It prefers the
   host's validated local YouTube player when available and releases media when
@@ -77,7 +78,7 @@ The source is organized by responsibility:
 ## What comes from the shared runtime
 
 The theme does not reimplement what every theme needs. The runtime at
-`/theme-runtime/v2/` owns the bridge envelope and the `ready` handshake,
+`/theme-runtime/v3/` owns the bridge envelope and the `ready` handshake,
 controller and keyboard input, the grid/focus walkers, the controller glyphs,
 the settings drawer, the on-screen keyboard, locale formatting, filtering and
 sorting, and preference persistence. `src/shared/` keeps thin adapters that bind
@@ -111,3 +112,10 @@ plugin responses.
 ```bash
 node build-theme.mjs
 ```
+
+From the Plugins repository root, use `make build-themes` to regenerate this
+theme and `make test-themes` to run its pagination and reduced-effects checks.
+Playnux's Reduce visual effects preference is delivered as
+`html[data-reduced-effects]`: the shared runtime removes transitions, blur,
+filters and shadows, while this theme swaps its translucent library and Big
+Picture panels to solid surfaces and skips the blurred backdrop artwork.
