@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/playnux/core/plugins/api"
-	plugins "github.com/playnux/plugins"
 )
 
 // Plugin adapts the SteamGridDB client to Core game-data updates and the
@@ -32,7 +31,7 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 		APIMinorVersion: pluginapi.SupportedAPIMinorVersion,
 		ID:              "steamgriddb",
 		Name:            "SteamGridDB",
-		Version:         plugins.Version("steamgriddb"),
+		Version:         "0.2.2",
 		Description:     "Covers, backgrounds, logos, and icons from SteamGridDB.",
 		Kind:            pluginapi.KindMetadata,
 		Capabilities: []pluginapi.Capability{

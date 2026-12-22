@@ -2,7 +2,6 @@ package steam
 
 import (
 	"github.com/playnux/core/plugins/api"
-	plugins "github.com/playnux/plugins"
 )
 
 // Manifest declares Steam's source capabilities and the System UI it needs.
@@ -12,7 +11,7 @@ func (p *Provider) Manifest() pluginapi.Manifest {
 		APIMinorVersion: pluginapi.SupportedAPIMinorVersion,
 		ID:              "steam",
 		Name:            "Steam",
-		Version:         plugins.Version("steam"),
+		Version:         "0.2.3",
 		Description:     "Local Steam library and web sign-in.",
 		Icon:            "assets/icon.png",
 		Kind:            pluginapi.KindStore,

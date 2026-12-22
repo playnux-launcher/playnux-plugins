@@ -8,7 +8,7 @@ PKG ?=
 PKG_ARG = $(if $(strip $(PKG)),--pkg "$(PKG)",)
 OFFLINE ?=
 
-.PHONY: help check test test-themes build-themes release catalog sdk-update update rpc-ping
+.PHONY: help check test test-themes build-themes release verify-release catalog sdk-update update rpc-ping
 help: ## Show the project commands
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS=":.*## "} {printf "  make %-14s %s\n", $$1, $$2}'
 
@@ -27,6 +27,9 @@ build-themes: ## Build bundled theme HTML, CSS, and JavaScript
 
 release: ## Build and package only packages with a new version (writes dist/)
 	@go -C "$(SDK_DIR)" run ./cmd/playnux-sdk release --project .. --core "$(abspath $(CORE_DIR))" --key-id "$(RELEASE_KEY_ID)"
+
+verify-release: ## Re-verify archives from dist/release-plan.json before publishing
+	@go -C "$(SDK_DIR)" run ./cmd/playnux-sdk verify-release --project .. --core "$(abspath $(CORE_DIR))"
 
 catalog: ## Print Playnux-catalog registry.json entries from published GitHub Releases
 	@go -C "$(SDK_DIR)" run ./cmd/playnux-sdk catalog --project .. $(PKG_ARG)
