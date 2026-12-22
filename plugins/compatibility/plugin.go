@@ -15,7 +15,6 @@ import (
 	"strings"
 
 	"github.com/playnux/core/plugins/api"
-	plugins "github.com/playnux/plugins"
 )
 
 const pluginID = "compatibility"
@@ -34,7 +33,7 @@ func (*Plugin) Manifest() pluginapi.Manifest {
 		APIMinorVersion: pluginapi.SupportedAPIMinorVersion,
 		ID:              pluginID,
 		Name:            "Compatibility",
-		Version:         plugins.Version(pluginID),
+		Version:         "0.1.2-alpha",
 		Description:     "Choose the store's normal launch command or save a direct Proton/Wine command.",
 		Kind:            pluginapi.KindCompatibility,
 		Actions: []pluginapi.UIAction{

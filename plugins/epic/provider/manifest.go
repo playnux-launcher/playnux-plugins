@@ -2,7 +2,6 @@ package epic
 
 import (
 	"github.com/playnux/core/plugins/api"
-	plugins "github.com/playnux/plugins"
 )
 
 func (p *Provider) Manifest() pluginapi.Manifest {
@@ -11,7 +10,7 @@ func (p *Provider) Manifest() pluginapi.Manifest {
 		APIMinorVersion: pluginapi.SupportedAPIMinorVersion,
 		ID:              "epic",
 		Name:            "Epic Games",
-		Version:         plugins.Version("epic"),
+		Version:         "0.2.3",
 		Description:     "Epic library through Heroic/Legendary and web sign-in.",
 		Icon:            "assets/icon.png",
 		Kind:            pluginapi.KindStore,

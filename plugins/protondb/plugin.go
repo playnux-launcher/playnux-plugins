@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/playnux/core/plugins/api"
-	plugins "github.com/playnux/plugins"
 )
 
 // pluginID is the id the plugin registers with in the Core.
@@ -33,7 +32,7 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 		APIMinorVersion: pluginapi.SupportedAPIMinorVersion,
 		ID:              pluginID,
 		Name:            "ProtonDB",
-		Version:         plugins.Version("protondb"),
+		Version:         "0.2.2",
 		Description:     "Community reports and the best Proton version for Steam games.",
 		Kind:            pluginapi.KindCompatibility,
 		Capabilities: []pluginapi.Capability{

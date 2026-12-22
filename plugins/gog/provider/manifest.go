@@ -2,7 +2,6 @@ package gog
 
 import (
 	"github.com/playnux/core/plugins/api"
-	plugins "github.com/playnux/plugins"
 )
 
 func (p *Provider) Manifest() pluginapi.Manifest {
@@ -11,7 +10,7 @@ func (p *Provider) Manifest() pluginapi.Manifest {
 		APIMinorVersion: pluginapi.SupportedAPIMinorVersion,
 		ID:              "gog",
 		Name:            "GOG",
-		Version:         plugins.Version("gog"),
+		Version:         "0.2.3",
 		Description:     "GOG library through Heroic and web sign-in.",
 		Icon:            "assets/icon.png",
 		Kind:            pluginapi.KindStore,

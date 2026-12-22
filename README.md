@@ -40,6 +40,7 @@ make test          # theme checks, then Go tests/vet plus SDK contracts
 make test-themes   # run theme helper and reduced-effects contract tests
 make build-themes  # regenerate theme HTML/CSS/JavaScript bundles
 make release       # build and package only packages with a new version (writes dist/)
+make verify-release # re-verify archives listed in dist/release-plan.json
 make sdk-update    # update the ignored .playnux-sdk/ and Playnux/ copies
 make catalog       # print catalog registry entries from published GitHub Releases
 make rpc-ping      # build the experimental out-of-process sample
@@ -58,9 +59,28 @@ version you are targeting, because a `.so` built with another toolchain does
 not load. The official Linux app uses `-tags gtk3,production`; both builds also
 use `-trimpath`.
 
-Each package owns its exact SemVer in its `plugin.json`; `version.go` embeds
-those manifests so the compiled Go manifest uses the same version. `make check`
-validates the manifests against the Core API.
+Each package owns its exact SemVer in its `plugin.json`. Native plugins also
+declare that same version in the manifest method of their own package
+(`plugins/<id>/plugin.go` or `provider/manifest.go`); bump both together.
+`make check` validates the manifests against the Core API and builds each
+package against the current `Playnux/` Core to open the `.so` and compare its
+`Manifest()` with `plugin.json`; `make test` repeats that verification.
+
+Go plugins are linked with Core package hashes, so changing shared Core
+packages, the Go toolchain, or build tags requires rebuilding and publishing
+every affected plugin even when `apiVersion` is unchanged. `make release`
+records `coreCommit`, `goVersion`, and artifact hashes in `dist/release-report.json`
+and refuses a dirty checkout. A running Playnux process keeps an already loaded
+`.so`; restart the app after installing or updating plugins, and never replace
+a loaded binary in place.
+
+Each plugin's `Manifest()` version is declared in its own package. Do not
+import a shared package that embeds other packages' `plugin.json` or holds
+per-plugin state: Go deduplicates packages by import path across loaded
+plugins, so the first loaded `.so` would supply that package to all others
+(this caused Epic/GOG/Steam 0.2.2 to report 0.2.1 when loaded after an older
+package). `version_test.go` guards against this; the SDK also loads all built
+plugins together in one process.
 
 ## Release and publication
 
@@ -71,8 +91,9 @@ already published:
 - `make release` builds packages with a new version, writes
   `dist/<id>-<version>.zip`, `.sha256`, a changelog, and
   `dist/release-plan.json`. Packages whose tag already exists are skipped.
-- `.github/workflows/release.yml` runs `make test` and `make release`, then
-  creates one GitHub Release per item in `dist/release-plan.json`.
+- `.github/workflows/release.yml` runs `make test`, `make release`, and
+  `make verify-release`, then creates one GitHub Release per item in
+  `dist/release-plan.json`.
 - Releases from this repository are not signed. Official package signatures
   are added in the Playnux-catalog repository; this repository has no signing
   secret.

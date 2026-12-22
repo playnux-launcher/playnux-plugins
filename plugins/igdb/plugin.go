@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/playnux/core/plugins/api"
-	plugins "github.com/playnux/plugins"
 )
 
 // Plugin adapts the IGDB client to Core game-data updates.
@@ -31,7 +30,7 @@ func (p *Plugin) Manifest() pluginapi.Manifest {
 		APIMinorVersion: pluginapi.SupportedAPIMinorVersion,
 		ID:              "igdb",
 		Name:            "IGDB",
-		Version:         plugins.Version("igdb"),
+		Version:         "0.2.2",
 		Description:     "Synopsis, dates, genres, companies, ratings, and trailers from IGDB.",
 		Kind:            pluginapi.KindMetadata,
 		Capabilities: []pluginapi.Capability{

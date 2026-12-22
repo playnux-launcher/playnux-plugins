@@ -8,10 +8,12 @@ import (
 	"strings"
 )
 
-// Each package owns its version in the plugin.json rooted in its package folder
-// (plugins/<id>/ for native plugins and themes/<id>/ for themes). Embedding the
-// manifests lets the Go entry points use that same version without a second
-// central version table.
+// Package plugins embeds all package manifests for repository tests and
+// tooling only. Plugin runtime code must declare its own version (see
+// plugins/<id>/plugin.go or provider/manifest.go) instead of importing this
+// package: Go deduplicates packages by import path across loaded .so files, so
+// one older plugin would supply stale versions to every other plugin.
+// version_test.go guards against imports of this package from plugin code.
 //
 //go:embed plugins/*/plugin.json themes/*/plugin.json
 var packageManifests embed.FS
