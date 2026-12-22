@@ -5,6 +5,8 @@ import vm from 'node:vm';
 
 const source = await readFile(new URL('./src/shared/big-picture-pagination.js', import.meta.url), 'utf8');
 const appState = await readFile(new URL('./src/shared/app-state.js', import.meta.url), 'utf8');
+const bpState = await readFile(new URL('./src/pages/big-picture/state.js', import.meta.url), 'utf8');
+const bpController = await readFile(new URL('./src/pages/big-picture/controller.js', import.meta.url), 'utf8');
 const bpRender = await readFile(new URL('./src/pages/big-picture/render.js', import.meta.url), 'utf8');
 const libraryRender = await readFile(new URL('./src/pages/library/render.js', import.meta.url), 'utf8');
 const context = vm.createContext({});
@@ -47,9 +49,15 @@ test('Big Picture separates the ten recent games from its paged grid', () => {
   assert.match(appState, /filters:\s*\{\s*recent:\s*true\s*\}[\s\S]*?limit:\s*10/);
   assert.match(appState, /sort:\s*\{\s*field:\s*"name"[\s\S]*?limit:\s*GRID_PAGE_SIZE/);
   assert.match(appState, /const recentQuery = state\.surface === "big-picture" && bigPictureMode === "home"/);
-  assert.match(appState, /state\.recentGames = items\.slice\(0, 10\)/);
+  assert.match(appState, /selectedSnapshot = selectedId[\s\S]*?\[\.\.\.state\.games, \.\.\.state\.recentGames\]/);
+  assert.match(appState, /state\.recentGames = \(selectedRecent \? \[selectedRecent, \.\.\.items\] : items\)\.slice\(0, 10\)/);
   assert.match(appState, /state\.games = items/);
   assert.match(bpRender, /function recentGames\(\)\s*\{\s*return state\.recentGames;/);
+});
+test('confirming a Big Picture game returns home with Play focused after the recent query', () => {
+  assert.match(bpState, /function openBigPicture\(mode, reset, focusPlay = false\)/);
+  assert.match(bpState, /refreshGames\(\)\.then\(\(\) => \{[\s\S]*?byId\("bpPlay"\)\.focus/);
+  assert.match(bpController, /if \(action === "accept"\) openBigPicture\("home", true, true\)/);
 });
 test('Big Picture crossfades cover and banner layers only after artwork is ready', () => {
   assert.match(bpRender, /recent-art-front/);

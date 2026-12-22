@@ -29,3 +29,5 @@ pages and visual details may change between releases.
 
 For source layout and theme development, see [`DEVELOPMENT.md`](DEVELOPMENT.md)
 and [`src/README.md`](src/README.md).
+
+Release notes are in [`CHANGELOG.md`](CHANGELOG.md).

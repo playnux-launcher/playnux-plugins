@@ -1,1 +1,1 @@
-{"apiVersion":3,"id":"steam-theme","name":"Steam-like","version":"0.1.0-alpha","description":"Experimental Steam-style library theme. Alpha release; some visual details are still being refined.","kind":"theme","entry":"index.html","style":"theme.css","surface":"both","apiMinorVersion":1}
+{"apiVersion":3,"id":"steam-theme","name":"Steam-like","version":"0.1.1-alpha","description":"Experimental Steam-style library theme. Alpha release; some visual details are still being refined.","kind":"theme","entry":"index.html","style":"theme.css","surface":"both","apiMinorVersion":1}

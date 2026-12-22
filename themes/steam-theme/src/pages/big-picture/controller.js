@@ -101,7 +101,7 @@ function pickBigPictureSearchResult() {
   if (!bpSearchPicking) return;
   bpSearchPicking = false;
   closeBigPictureSearch(false);
-  openBigPicture("home", true);
+  openBigPicture("home", true, true);
 }
 
 // Search overlay focus: the field keeps the caret moves, the keyboard owns its
@@ -181,7 +181,7 @@ function handleNavigation(action) {
   }
 
   if (bigPictureMode === "grid") {
-    if (action === "accept") openBigPicture("home", true);
+    if (action === "accept") openBigPicture("home", true, true);
     else if (action === "up" && gridSelectionIsFirstRow()) focusTopBarEntry();
     else if (action === "left" || action === "right" || action === "up" || action === "down") stepGrid(action);
     return;
