@@ -345,7 +345,7 @@ async function renderBigPictureBackdrop(next, sequence) {
   });
 }
 
-function openBigPicture(mode, reset) {
+function openBigPicture(mode, reset, focusPlay = false) {
   bigPictureMode = mode === "grid" ? "grid" : "home";
   bigPictureRoot.classList.add("open");
   bigPictureRoot.classList.toggle("is-grid", bigPictureMode === "grid");
@@ -362,7 +362,13 @@ function openBigPicture(mode, reset) {
   applyTrailerSetting();
   updateHint();
   renderBigPicture();
-  if (state.surface === "big-picture") refreshGames();
+  if (state.surface === "big-picture") {
+    void refreshGames().then(() => {
+      if (focusPlay && bigPictureMode === "home" && bigPictureRoot.classList.contains("open")) {
+        byId("bpPlay").focus({ preventScroll: true });
+      }
+    });
+  }
 }
 
 function closeBigPicture() {

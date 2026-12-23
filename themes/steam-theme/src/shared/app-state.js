@@ -141,19 +141,26 @@ function currentLibraryQuery(rail = false) {
 }
 
 function refreshGames(preferredGridOffset = 0) {
-  if (!theme) return;
+  if (!theme) return Promise.resolve();
   const sequence = ++libraryRequest;
+  const selectedSnapshot = selectedId
+    ? [...state.games, ...state.recentGames].find((game) => game.id === selectedId)
+    : null;
   const request = currentLibraryQuery();
   const recentQuery = state.surface === "big-picture" && bigPictureMode === "home";
   if (request.limit) request.offset = Math.max(0, Math.floor(preferredGridOffset / GRID_PAGE_SIZE) * GRID_PAGE_SIZE);
   gridNextOffset = request.limit ? request.offset + request.limit : 0;
   gridPageLoading = Boolean(request.limit);
-  void theme.getGames(request).then((page) => {
+  return theme.getGames(request).then((page) => {
     if (sequence !== libraryRequest) return;
     const items = Array.isArray(page.items) ? page.items : [];
     gridPageLoading = false;
     if (recentQuery) {
-      state.recentGames = items.slice(0, 10);
+      const selectedRecent = selectedSnapshot?.id === selectedId
+        && !items.some((game) => game.id === selectedId)
+        ? selectedSnapshot
+        : null;
+      state.recentGames = (selectedRecent ? [selectedRecent, ...items] : items).slice(0, 10);
     } else {
       state.games = items;
       state.total = Number(page.total) || 0;
